@@ -6,6 +6,7 @@ import net.minecraft.world.entity.player.Player;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
@@ -23,6 +24,21 @@ public final class AbilityResources {
 
     public static boolean canHold(Player player, Ability ability) {
         return configuredResource(ability, holderLevel(getData(player), ability)).isPresent();
+    }
+
+    public static boolean meetsCost(Player player, AbilityResourceCost cost) {
+        if (cost.required().isNone()) {
+            return true;
+        }
+        AbilityData abilityData = getData(player);
+        Optional<AbilityResource> resource = configuredResource(cost.holder(), holderLevel(abilityData, cost.holder()));
+        return resource.isPresent() && abilityData.getResourceValue(cost.holder())
+                >= cost.required().resolve(resource.get().maxValue());
+    }
+
+    public static void payCost(ServerPlayer player, AbilityResourceCost cost) {
+        configuredResource(cost.holder(), holderLevel(getData(player), cost.holder())).ifPresent(resource ->
+                addValue(player, cost.holder(), -cost.consumed().resolve(resource.maxValue())));
     }
 
     public static int setValue(ServerPlayer player, Ability ability, int value) {

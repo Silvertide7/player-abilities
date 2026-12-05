@@ -20,6 +20,10 @@ public abstract class GatedAbility extends Ability {
         return Optional.empty();
     }
 
+    public Optional<AbilityResourceCost> getResourceCost(int level) {
+        return Optional.empty();
+    }
+
     public int getEffectDurationTicks(int level) {
         return 0;
     }

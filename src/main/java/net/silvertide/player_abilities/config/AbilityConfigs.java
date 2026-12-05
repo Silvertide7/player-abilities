@@ -18,6 +18,7 @@ import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 import net.silvertide.player_abilities.api.PassiveAbility;
@@ -29,6 +30,7 @@ import net.silvertide.player_abilities.resource.AbilityResources;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -54,9 +56,12 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "kill_requirement", "damage_taken_requirement", "use_ticks",
             "effect_duration_ticks", "max_level", "category", "pmmo_use_requirement", "pmmo_grants",
-            "puffish_grants", "attribute_grants", "effect_grants", "resource");
+            "puffish_grants", "attribute_grants", "effect_grants", "resource", "resource_cost");
     private static final String RESOURCE_CONFIG_KEY = "resource";
-    private static final Set<String> KNOWN_RESOURCE_CONFIG_KEYS = Set.of("max_value", "hold_ticks", "decay_interval_ticks");
+    private static final String RESOURCE_COST_CONFIG_KEY = "resource_cost";
+    private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
+            RESOURCE_CONFIG_KEY, Set.of("max_value", "hold_ticks", "decay_interval_ticks"),
+            RESOURCE_COST_CONFIG_KEY, Set.of("required", "consumed"));
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> rawEntries, ResourceManager resourceManager, ProfilerFiller profiler) {
@@ -72,13 +77,16 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                         .filter(key -> !KNOWN_CONFIG_KEYS.contains(key))
                         .forEach(key -> PlayerAbilities.LOGGER.warn(
                                 "player_abilities config for {} has unknown key '{}' (typo?)", abilityId, key));
-                JsonElement resourceJson = json.getAsJsonObject().get(RESOURCE_CONFIG_KEY);
-                if (resourceJson != null && resourceJson.isJsonObject()) {
-                    resourceJson.getAsJsonObject().keySet().stream()
-                            .filter(key -> !KNOWN_RESOURCE_CONFIG_KEYS.contains(key))
-                            .forEach(key -> PlayerAbilities.LOGGER.warn(
-                                    "player_abilities config for {} has unknown resource key '{}' (typo?)", abilityId, key));
-                }
+                KNOWN_NESTED_CONFIG_KEYS.forEach((nestedKey, knownKeys) -> {
+                    JsonElement nestedJson = json.getAsJsonObject().get(nestedKey);
+                    if (nestedJson != null && nestedJson.isJsonObject()) {
+                        nestedJson.getAsJsonObject().keySet().stream()
+                                .filter(key -> !knownKeys.contains(key))
+                                .forEach(key -> PlayerAbilities.LOGGER.warn(
+                                        "player_abilities config for {} has unknown {} key '{}' (typo?)",
+                                        abilityId, nestedKey, key));
+                    }
+                });
             }
             AbilityConfig.CODEC.parse(JsonOps.INSTANCE, json)
                     .resultOrPartial(error -> PlayerAbilities.LOGGER.warn(
@@ -88,6 +96,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                         parsed.put(ability, config);
                     });
         });
+        warnResourceCostsWhoseHolderDeclaresNoResource();
         Set<Ability> nowDisabled = disabledAbilities(parsed);
         Set<Ability> previouslyDisabled = lastServerDisabled;
         if (previouslyDisabled == null) {
@@ -121,6 +130,33 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         if (!declaresResourceAtAnyLevel(ability)) {
             warnInapplicable(ability, config.resource(), RESOURCE_CONFIG_KEY);
+        }
+        if (!(ability instanceof GatedAbility gated) || resourceCostHoldersAtAnyLevel(gated).isEmpty()) {
+            warnInapplicable(ability, config.resourceCost(), RESOURCE_COST_CONFIG_KEY);
+        }
+    }
+
+    private static Set<Ability> resourceCostHoldersAtAnyLevel(GatedAbility ability) {
+        Set<Ability> holders = new HashSet<>();
+        try {
+            for (int level = AbilityAPI.MIN_LEVEL; level <= ability.getMaxLevel(); level++) {
+                ability.getResourceCost(level).ifPresent(cost -> holders.add(cost.holder()));
+            }
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getResourceCost", ability.getId(), exception);
+        }
+        return holders;
+    }
+
+    private static void warnResourceCostsWhoseHolderDeclaresNoResource() {
+        for (Ability ability : AbilityRegistry.ABILITIES) {
+            if (ability instanceof GatedAbility gated) {
+                resourceCostHoldersAtAnyLevel(gated).stream()
+                        .filter(holder -> !declaresResourceAtAnyLevel(holder))
+                        .forEach(holder -> PlayerAbilities.LOGGER.warn(
+                                "Ability {} declares a resource cost on {}, which declares no resource, so the cost can never be met",
+                                ability.getId(), holder.getId()));
+            }
         }
     }
 
@@ -278,6 +314,14 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         AbilityConfig config = configs.get(ability);
         return config != null && config.resource().isPresent()
                 ? declared.map(resource -> config.resource().get().applyTo(resource, level))
+                : declared;
+    }
+
+    public static Optional<AbilityResourceCost> resourceCost(GatedAbility ability, int level) {
+        Optional<AbilityResourceCost> declared = ability.getResourceCost(level);
+        AbilityConfig config = configs.get(ability);
+        return config != null && config.resourceCost().isPresent()
+                ? declared.map(cost -> config.resourceCost().get().applyTo(cost, level))
                 : declared;
     }
 

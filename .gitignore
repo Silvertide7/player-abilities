@@ -39,3 +39,6 @@ run/
 repo/
 !**/src/**/repo/
 claude_reference/
+
+# empty Minecraft log files written when unit tests load game classes
+logs/

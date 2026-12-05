@@ -35,12 +35,16 @@ public final class DevAbilities {
                     new SteadyHandAbility());
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "riposte"),
                     new RiposteAbility());
-            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo"),
-                    new ResourceLoggingAbility(new AbilityResource(10, 60, 10,
-                            new AbilityResourceColors(0xFF3A2A12, 0xFFE0A030, 0xFFFFE070))));
-            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor"),
-                    new ResourceLoggingAbility(new AbilityResource(100, 40, 2,
-                            new AbilityResourceColors(0xFF401818, 0xFFD04040, 0xFFFF9090))));
+            ResourceLoggingAbility tempo = new ResourceLoggingAbility(new AbilityResource(10, 60, 10,
+                    new AbilityResourceColors(0xFF3A2A12, 0xFFE0A030, 0xFFFFE070)));
+            ResourceLoggingAbility fervor = new ResourceLoggingAbility(new AbilityResource(100, 40, 2,
+                    new AbilityResourceColors(0xFF401818, 0xFFD04040, 0xFFFF9090)));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo"), tempo);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor"), fervor);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo_leap"),
+                    new TempoLeapAbility(tempo));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor_release"),
+                    new FervorReleaseAbility(fervor));
         });
     }
 }

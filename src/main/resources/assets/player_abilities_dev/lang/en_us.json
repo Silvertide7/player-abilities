@@ -19,5 +19,9 @@
   "ability.player_abilities_dev.tempo.description": "Test resource shown as ten pips. Fill it with /playerabilities resource set.",
   "ability.player_abilities_dev.fervor": "Fervor",
   "ability.player_abilities_dev.fervor.description": "Test resource shown as a continuous bar. Fill it with /playerabilities resource set.",
+  "ability.player_abilities_dev.tempo_leap": "Tempo Leap",
+  "ability.player_abilities_dev.tempo_leap.description": "Jumping at full Tempo spends half of it for Jump Boost II.",
+  "ability.player_abilities_dev.fervor_release": "Fervor Release",
+  "ability.player_abilities_dev.fervor_release.description": "Needs a quarter of max Fervor (20 before its datapack config). Spends all of it and heals more the more was spent.",
   "message.player_abilities_dev.steady_hand_needs_footing": "You must be crouched on solid ground."
 }

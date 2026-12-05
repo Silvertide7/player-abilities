@@ -119,6 +119,12 @@ neoForge {
     }
 }
 
+neoForge.addModdingDependenciesTo(sourceSets.test)
+
+tasks.named('test', Test) {
+    useJUnitPlatform()
+}
+
 // Sets up a dependency configuration called 'localRuntime'.
 // This configuration should be used instead of 'runtimeOnly' to declare
 // a dependency that will be present for runtime testing but that is
@@ -128,6 +134,9 @@ configurations {
 }
 
 dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.10.2'
+
     compileOnly "curse.maven:pmmo-353935:${pmmo_version}"
     localRuntime "curse.maven:pmmo-353935:${pmmo_version}"
 

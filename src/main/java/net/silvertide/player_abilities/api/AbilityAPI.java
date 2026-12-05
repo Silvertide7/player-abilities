@@ -167,6 +167,11 @@ public final class AbilityAPI {
             player.displayClientMessage(unmetRequirementMessage(ability, level, pendingRequirements.get()), true);
             return false;
         }
+        Optional<AbilityResourceCost> unmetResourceCost = unmetResourceCost(player, ability, level);
+        if (unmetResourceCost.isPresent()) {
+            player.displayClientMessage(notEnoughResourceMessage(unmetResourceCost.get()), true);
+            return false;
+        }
         if (!ability.canUse(player, level)) {
             Component failureMessage = ability.getUseFailureMessage(player, level);
             player.displayClientMessage(failureMessage != null ? failureMessage
@@ -182,6 +187,7 @@ public final class AbilityAPI {
         if (ability.getUseType() == AbilityUseType.INSTANT) {
             ability.onUse(player, level);
             applyDeclaredEffects(player, ability, level);
+            payDeclaredResourceCost(player, ability, level);
             if (!abilityData.isOnCooldown(ability)) {
                 applyCompletionCooldown(player, abilityData, ability, level);
             }
@@ -257,13 +263,17 @@ public final class AbilityAPI {
         completeUse(player, true);
     }
 
-    private static void completeUse(ServerPlayer player, boolean cancelled) {
+    private static void completeUse(ServerPlayer player, boolean cancelRequested) {
         AbilityData abilityData = getData(player);
         Optional<ActiveUse> activeUse = abilityData.getActiveUse();
         if (activeUse.isEmpty() || activeUse.get().isCompleting()) {
             return;
         }
         ActiveUse use = activeUse.get();
+        Optional<AbilityResourceCost> unmetResourceCost = cancelRequested ? Optional.empty()
+                : unmetResourceCost(player, use.getAbility(), use.getLevel());
+        unmetResourceCost.ifPresent(cost -> player.displayClientMessage(notEnoughResourceMessage(cost), true));
+        boolean cancelled = cancelRequested || unmetResourceCost.isPresent();
         abilityData.markUseCompleting();
         use.getAbility().onUseComplete(player, use.getLevel(), cancelled);
         if (!cancelled) {
@@ -275,6 +285,7 @@ public final class AbilityAPI {
             NeoForge.EVENT_BUS.post(new AbilityInterruptedEvent(player, use.getAbility(), use.getLevel()));
         } else {
             applyDeclaredEffects(player, use.getAbility(), use.getLevel());
+            payDeclaredResourceCost(player, use.getAbility(), use.getLevel());
             if (!abilityData.isOnCooldown(use.getAbility())) {
                 applyCompletionCooldown(player, abilityData, use.getAbility(), use.getLevel());
             }
@@ -470,6 +481,9 @@ public final class AbilityAPI {
                 AbilityConfigs.damageTakenRequirement(ability, level))) {
             return false;
         }
+        if (unmetResourceCost(player, ability, level).isPresent()) {
+            return false;
+        }
         if (NeoForge.EVENT_BUS.post(new AbilityPerformEvent(player, ability, level)).isCanceled()) {
             return false;
         }
@@ -478,6 +492,7 @@ public final class AbilityAPI {
         }
         ability.onTrigger(player, level);
         applyDeclaredEffects(player, ability, level);
+        payDeclaredResourceCost(player, ability, level);
         if (!abilityData.isOnCooldown(ability)) {
             applyCompletionCooldown(player, abilityData, ability, level);
         }
@@ -694,6 +709,30 @@ public final class AbilityAPI {
 
     public static int addResourceValue(ServerPlayer player, Ability ability, int amount) {
         return AbilityResources.addValue(player, ability, amount);
+    }
+
+    public static boolean meetsResourceCost(Player player, AbilityResourceCost cost) {
+        return AbilityResources.meetsCost(player, cost);
+    }
+
+    public static void payResourceCost(ServerPlayer player, AbilityResourceCost cost) {
+        AbilityResources.payCost(player, cost);
+    }
+
+    private static Optional<AbilityResourceCost> unmetResourceCost(ServerPlayer player, GatedAbility ability, int level) {
+        return player.isCreative() ? Optional.empty()
+                : AbilityConfigs.resourceCost(ability, level).filter(cost -> !AbilityResources.meetsCost(player, cost));
+    }
+
+    private static Component notEnoughResourceMessage(AbilityResourceCost unmetCost) {
+        return Component.translatable("message.player_abilities.not_enough_resource",
+                Component.translatable(unmetCost.holder().getDescriptionId()));
+    }
+
+    private static void payDeclaredResourceCost(ServerPlayer player, GatedAbility ability, int level) {
+        if (!player.isCreative()) {
+            AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> AbilityResources.payCost(player, cost));
+        }
     }
 
     private static int applyCooldownAttribute(ServerPlayer player, int baseTicks) {

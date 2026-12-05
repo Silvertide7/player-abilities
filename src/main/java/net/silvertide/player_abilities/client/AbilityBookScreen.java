@@ -10,6 +10,8 @@ import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.ActiveAbility;
+import net.silvertide.player_abilities.api.AbilityResourceAmount;
+import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.api.PassiveAbility;
@@ -256,8 +258,26 @@ public final class AbilityBookScreen extends Screen {
                 lines.add(Component.translatable("gui.player_abilities.tooltip_damage_requirement", (int) damageRequirement)
                         .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
             }
+            AbilityConfigs.resourceCost(gated, level).ifPresent(cost -> addResourceCostLines(lines, cost));
         }
         return lines;
+    }
+
+    private static void addResourceCostLines(List<FormattedCharSequence> lines, AbilityResourceCost cost) {
+        Component resourceName = Component.translatable(cost.holder().getDescriptionId());
+        if (!cost.required().isNone() && !cost.required().equals(cost.consumed())) {
+            lines.add(Component.translatable("gui.player_abilities.tooltip_resource_required",
+                    formatResourceAmount(cost.required()), resourceName).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+        }
+        if (!cost.consumed().isNone()) {
+            lines.add(Component.translatable("gui.player_abilities.tooltip_resource_consumed",
+                    formatResourceAmount(cost.consumed()), resourceName).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+        }
+    }
+
+    private static String formatResourceAmount(AbilityResourceAmount amount) {
+        return amount.maxValueFraction() > 0 ? Math.round(amount.maxValueFraction() * 100) + "%"
+                : String.valueOf(amount.flatValue());
     }
 
     private void renderRow(GuiGraphics guiGraphics, Row row, int rowX, int rowY, boolean hovered) {

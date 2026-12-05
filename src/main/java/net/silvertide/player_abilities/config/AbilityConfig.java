@@ -1,6 +1,8 @@
 package net.silvertide.player_abilities.config;
 
+import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
@@ -10,11 +12,15 @@ import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.AbilityResourceAmount;
+import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.function.Function;
 
 public record AbilityConfig(Optional<Boolean> enabled,
                             Optional<LeveledValue<Integer>> cooldownTicks,
@@ -29,7 +35,8 @@ public record AbilityConfig(Optional<Boolean> enabled,
                             Optional<List<PuffishGrant>> puffishGrants,
                             Optional<List<AttributeGrantConfig>> attributeGrants,
                             Optional<List<EffectGrantConfig>> effectGrants,
-                            Optional<ResourceConfig> resource) {
+                            Optional<ResourceConfig> resource,
+                            Optional<ResourceCostConfig> resourceCost) {
 
     public record PmmoUseRequirement(String skill, LeveledValue<Integer> level) {
         public static final Codec<PmmoUseRequirement> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -104,6 +111,41 @@ public record AbilityConfig(Optional<Boolean> enabled,
         }
     }
 
+    public record ResourceCostConfig(Optional<LeveledValue<AbilityResourceAmount>> required,
+                                     Optional<LeveledValue<AbilityResourceAmount>> consumed) {
+        private static final Map<String, AbilityResourceAmount> MAX_VALUE_FRACTIONS_BY_NAME = Map.of(
+                "tenth", AbilityResourceAmount.TENTH,
+                "quarter", AbilityResourceAmount.QUARTER,
+                "half", AbilityResourceAmount.HALF,
+                "three_quarters", AbilityResourceAmount.THREE_QUARTERS,
+                "full", AbilityResourceAmount.FULL);
+
+        private static final Codec<AbilityResourceAmount> NAMED_FRACTION_CODEC = Codec.STRING.flatXmap(
+                name -> Optional.ofNullable(MAX_VALUE_FRACTIONS_BY_NAME.get(name)).map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Unknown resource amount '" + name
+                                + "'; expected a whole number or one of " + MAX_VALUE_FRACTIONS_BY_NAME.keySet())),
+                amount -> MAX_VALUE_FRACTIONS_BY_NAME.entrySet().stream()
+                        .filter(entry -> entry.getValue().equals(amount)).map(Map.Entry::getKey).findFirst()
+                        .map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Resource amount " + amount + " has no config name")));
+
+        private static final Codec<AbilityResourceAmount> AMOUNT_CODEC =
+                Codec.either(ExtraCodecs.NON_NEGATIVE_INT, NAMED_FRACTION_CODEC).xmap(
+                        either -> either.map(AbilityResourceAmount::flat, Function.identity()),
+                        amount -> amount.maxValueFraction() > 0 ? Either.right(amount) : Either.left(amount.flatValue()));
+
+        public static final Codec<ResourceCostConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                LeveledValue.codec(AMOUNT_CODEC).optionalFieldOf("required").forGetter(ResourceCostConfig::required),
+                LeveledValue.codec(AMOUNT_CODEC).optionalFieldOf("consumed").forGetter(ResourceCostConfig::consumed)
+        ).apply(instance, ResourceCostConfig::new));
+
+        public AbilityResourceCost applyTo(AbilityResourceCost declared, int level) {
+            return new AbilityResourceCost(declared.holder(),
+                    required.map(leveled -> leveled.resolve(level)).orElse(declared.required()),
+                    consumed.map(leveled -> leveled.resolve(level)).orElse(declared.consumed()));
+        }
+    }
+
     public static final Codec<AbilityConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.BOOL.optionalFieldOf("enabled").forGetter(AbilityConfig::enabled),
             LeveledValue.codec(Codec.INT).optionalFieldOf("cooldown_ticks").forGetter(AbilityConfig::cooldownTicks),
@@ -118,6 +160,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
             PuffishGrant.CODEC.listOf().optionalFieldOf("puffish_grants").forGetter(AbilityConfig::puffishGrants),
             AttributeGrantConfig.CODEC.listOf().optionalFieldOf("attribute_grants").forGetter(AbilityConfig::attributeGrants),
             EffectGrantConfig.CODEC.listOf().optionalFieldOf("effect_grants").forGetter(AbilityConfig::effectGrants),
-            ResourceConfig.CODEC.optionalFieldOf("resource").forGetter(AbilityConfig::resource)
+            ResourceConfig.CODEC.optionalFieldOf("resource").forGetter(AbilityConfig::resource),
+            ResourceCostConfig.CODEC.optionalFieldOf("resource_cost").forGetter(AbilityConfig::resourceCost)
     ).apply(instance, AbilityConfig::new));
 }
