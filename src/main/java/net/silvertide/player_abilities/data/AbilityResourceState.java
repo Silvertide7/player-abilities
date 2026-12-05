@@ -10,7 +10,6 @@ public final class AbilityResourceState {
     private int level;
     private int maxValue;
     private int holdTicksRemaining;
-    private int holdTicksTotal;
     private int decayIntervalTicks;
     private int ticksSinceDecayStep;
     private int fadeTicks;
@@ -32,8 +31,12 @@ public final class AbilityResourceState {
         return holdTicksRemaining;
     }
 
-    public int getHoldTicksTotal() {
-        return holdTicksTotal;
+    public int getDecayIntervalTicks() {
+        return decayIntervalTicks;
+    }
+
+    public int getTicksSinceDecayStep() {
+        return ticksSinceDecayStep;
     }
 
     public AbilityResourceColors getColors() {
@@ -45,15 +48,12 @@ public final class AbilityResourceState {
         level = newLevel;
         maxValue = resource.maxValue();
         decayIntervalTicks = resource.decayIntervalTicks();
-        if (decayIntervalTicks == 0) {
-            holdTicksRemaining = 0;
-            holdTicksTotal = 0;
-        }
+        ticksSinceDecayStep = Math.min(ticksSinceDecayStep, Math.max(0, decayIntervalTicks - 1));
+        holdTicksRemaining = decayIntervalTicks > 0 ? Math.min(holdTicksRemaining, resource.holdTicks()) : 0;
     }
 
     public void restartHold(AbilityResource resource) {
         holdTicksRemaining = resource.decayIntervalTicks() > 0 ? resource.holdTicks() : 0;
-        holdTicksTotal = holdTicksRemaining;
         ticksSinceDecayStep = 0;
     }
 
@@ -62,35 +62,38 @@ public final class AbilityResourceState {
             return false;
         }
         if (holdTicksRemaining > 0) {
-            if (--holdTicksRemaining > 0) {
-                return false;
-            }
-        } else if (++ticksSinceDecayStep < decayIntervalTicks) {
+            holdTicksRemaining--;
             return false;
         }
-        holdTicksTotal = 0;
+        if (++ticksSinceDecayStep < decayIntervalTicks) {
+            return false;
+        }
         ticksSinceDecayStep = 0;
         return true;
     }
 
     public void applySynced(AbilityResourceColors syncedColors, int syncedValue, int syncedMaxValue,
-                            int syncedHoldTicksRemaining, int syncedHoldTicksTotal) {
+                            int syncedHoldTicksRemaining, int syncedDecayIntervalTicks,
+                            int syncedTicksSinceDecayStep) {
         colors = syncedColors;
         value = syncedValue;
         maxValue = syncedMaxValue;
         holdTicksRemaining = syncedHoldTicksRemaining;
-        holdTicksTotal = syncedHoldTicksTotal;
+        decayIntervalTicks = syncedDecayIntervalTicks;
+        ticksSinceDecayStep = syncedTicksSinceDecayStep;
     }
 
     public void applySyncedClear() {
         value = 0;
         holdTicksRemaining = 0;
-        holdTicksTotal = 0;
+        ticksSinceDecayStep = 0;
     }
 
     public void tickClientDisplay() {
         if (holdTicksRemaining > 0) {
             holdTicksRemaining--;
+        } else if (value > 0 && ticksSinceDecayStep < decayIntervalTicks) {
+            ticksSinceDecayStep++;
         }
         fadeTicks = value > 0 ? Math.min(FADE_TICKS, fadeTicks + 1) : fadeTicks - 1;
     }
@@ -103,10 +106,10 @@ public final class AbilityResourceState {
         return (float) fadeTicks / FADE_TICKS;
     }
 
-    public float displayedValueWithHoldDrain() {
-        if (value <= 0 || holdTicksTotal <= 0) {
+    public float displayedValueWithDecayDrain() {
+        if (value <= 0 || decayIntervalTicks <= 0) {
             return value;
         }
-        return value - 1 + (float) holdTicksRemaining / holdTicksTotal;
+        return value - (float) ticksSinceDecayStep / decayIntervalTicks;
     }
 }

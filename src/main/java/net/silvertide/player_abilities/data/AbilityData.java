@@ -442,12 +442,12 @@ public class AbilityData {
     }
 
     public void applySyncedResource(Ability ability, AbilityResourceColors colors, int value, int maxValue,
-                                    int holdTicksRemaining, int holdTicksTotal) {
+                                    int holdTicksRemaining, int decayIntervalTicks, int ticksSinceDecayStep) {
         AbilityResourceState state = resources.get(ability);
         if (state == null || value > state.getValue()) {
             state = getOrCreateResourceAsNewestGain(ability);
         }
-        state.applySynced(colors, value, maxValue, holdTicksRemaining, holdTicksTotal);
+        state.applySynced(colors, value, maxValue, holdTicksRemaining, decayIntervalTicks, ticksSinceDecayStep);
     }
 
     public void applySyncedResourceClear(Ability ability) {

@@ -96,7 +96,7 @@ public final class ClientPayloadHandlers {
         } else {
             AbilityConfigs.resource(ability, payload.level()).ifPresent(resource -> abilityData.applySyncedResource(ability,
                     resource.colors(), payload.value(), payload.maxValue(), payload.holdTicksRemaining(),
-                    payload.holdTicksTotal()));
+                    payload.decayIntervalTicks(), payload.ticksSinceDecayStep()));
         }
     }
 

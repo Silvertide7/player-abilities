@@ -1,7 +1,3 @@
-1.0.10
+1.0.11
 ---
-- Add AbilityAPI.reduceCooldown so addons can shorten a running cooldown.
-- Add ability resources: an ability can declare a meter that builds up, holds, then decays. It shows as pips or a bar below the crosshair and is never saved.
-- New client config resource_position (crosshair, hotbar or off) moves or hides the meter.
-- Each ability's resource max value, hold time and decay interval can be overridden per level in its datapack config under "resource".
-- Add /playerabilities resource get|set|add for testing resources.
+- Ability resources now stay full for their hold time after the last gain, then lose one point per decay interval, with the top point visibly draining before it drops. Set hold_ticks to 0 to start draining straight away.

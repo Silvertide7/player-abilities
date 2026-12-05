@@ -92,7 +92,7 @@ public final class AbilityResourceHudOverlay implements LayeredDraw.Layer {
     private static void renderPips(GuiGraphics guiGraphics, AbilityResourceState state, int centerX, int top) {
         int filledColor = filledColor(state);
         int emptyColor = emptyColor(state);
-        float displayedValue = state.displayedValueWithHoldDrain();
+        float displayedValue = state.displayedValueWithDecayDrain();
         int rowWidth = state.getMaxValue() * (PIP_WIDTH + PIP_GAP) - PIP_GAP;
         int pipX = centerX - rowWidth / 2;
         for (int pip = 0; pip < state.getMaxValue(); pip++) {
@@ -106,7 +106,7 @@ public final class AbilityResourceHudOverlay implements LayeredDraw.Layer {
     private static void renderContinuousBar(GuiGraphics guiGraphics, AbilityResourceState state, int centerX, int top) {
         int barX = centerX - BAR_WIDTH / 2;
         int barY = top + BAR_OUTLINE;
-        int filledWidth = Mth.ceil(BAR_WIDTH * Mth.clamp(state.displayedValueWithHoldDrain() / state.getMaxValue(), 0.0f, 1.0f));
+        int filledWidth = Mth.ceil(BAR_WIDTH * Mth.clamp(state.displayedValueWithDecayDrain() / state.getMaxValue(), 0.0f, 1.0f));
         guiGraphics.renderOutline(barX - BAR_OUTLINE, top, BAR_WIDTH + 2 * BAR_OUTLINE, BAR_HEIGHT + 2 * BAR_OUTLINE,
                 scaleAlpha(state.getColors().frameArgb(), state.fadeAlpha()));
         guiGraphics.fill(barX, barY, barX + filledWidth, barY + BAR_HEIGHT, filledColor(state));
