@@ -15,5 +15,9 @@
   "ability.player_abilities_dev.steady_hand.description": "Grants Night Vision, but only while you are crouched on solid ground.",
   "ability.player_abilities_dev.riposte": "Riposte",
   "ability.player_abilities_dev.riposte.description": "Blocking a heavy blow with a shield grants Resistance. Light blows do not answer.",
+  "ability.player_abilities_dev.tempo": "Tempo",
+  "ability.player_abilities_dev.tempo.description": "Test resource shown as ten pips. Fill it with /playerabilities resource set.",
+  "ability.player_abilities_dev.fervor": "Fervor",
+  "ability.player_abilities_dev.fervor.description": "Test resource shown as a continuous bar. Fill it with /playerabilities resource set.",
   "message.player_abilities_dev.steady_hand_needs_footing": "You must be crouched on solid ground."
 }

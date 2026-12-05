@@ -1,0 +1,177 @@
+package net.silvertide.player_abilities.resource;
+
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.util.Mth;
+import net.minecraft.world.entity.player.Player;
+import net.silvertide.player_abilities.PlayerAbilities;
+import net.silvertide.player_abilities.api.Ability;
+import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.PassiveAbility;
+import net.silvertide.player_abilities.config.AbilityConfigs;
+import net.silvertide.player_abilities.data.AbilityAttachments;
+import net.silvertide.player_abilities.data.AbilityData;
+import net.silvertide.player_abilities.data.AbilityResourceState;
+import net.silvertide.player_abilities.network.AbilitySync;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+
+public final class AbilityResources {
+    private AbilityResources() {
+    }
+
+    public static boolean canHold(Player player, Ability ability) {
+        return configuredResource(ability, holderLevel(getData(player), ability)).isPresent();
+    }
+
+    public static int setValue(ServerPlayer player, Ability ability, int value) {
+        return changeValue(player, ability, value, false);
+    }
+
+    public static int addValue(ServerPlayer player, Ability ability, int amount) {
+        return changeValue(player, ability, (long) getData(player).getResourceValue(ability) + amount, amount > 0);
+    }
+
+    public static void clear(ServerPlayer player, Ability ability) {
+        clear(player, getData(player), ability);
+    }
+
+    public static void clearAll(ServerPlayer player) {
+        clearAll(player, getData(player));
+    }
+
+    public static void clearAllLeftOnReplacedPlayer(ServerPlayer replacedPlayer, ServerPlayer replacementPlayer) {
+        clearAll(replacementPlayer, getData(replacedPlayer));
+    }
+
+    public static void reclampToLevel(ServerPlayer player, Ability ability, int level) {
+        reclampToLevel(player, getData(player), ability, level);
+    }
+
+    public static void reclampAllToCurrentConfig(ServerPlayer player) {
+        AbilityData abilityData = getData(player);
+        for (Ability ability : heldAbilities(abilityData)) {
+            reclampToLevel(player, abilityData, ability, holderLevel(abilityData, ability));
+        }
+    }
+
+    public static void tickDecay(ServerPlayer player, AbilityData abilityData) {
+        if (abilityData.getResourcesOldestGainFirst().isEmpty()) {
+            return;
+        }
+        for (Map.Entry<Ability, AbilityResourceState> entry : List.copyOf(abilityData.getResourcesOldestGainFirst().entrySet())) {
+            Ability ability = entry.getKey();
+            AbilityResourceState state = entry.getValue();
+            if (abilityData.getResourceState(ability) == state && state.tickDecayAndReportPointDue()) {
+                loseDecayedPoint(player, abilityData, ability, state.getValue());
+            }
+        }
+    }
+
+    private static int changeValue(ServerPlayer player, Ability ability, long requestedValue, boolean isGain) {
+        AbilityData abilityData = getData(player);
+        int level = holderLevel(abilityData, ability);
+        Optional<AbilityResource> resource = configuredResource(ability, level);
+        if (resource.isEmpty()) {
+            return 0;
+        }
+        int oldValue = abilityData.getResourceValue(ability);
+        int newValue = clampToMaxValue(resource.get(), requestedValue);
+        boolean restartsHold = newValue > oldValue || (isGain && newValue > 0);
+        if (newValue != oldValue || restartsHold) {
+            storeValue(player, abilityData, ability, level, resource.get(), newValue, restartsHold);
+        }
+        return abilityData.getResourceValue(ability);
+    }
+
+    private static void reclampToLevel(ServerPlayer player, AbilityData abilityData, Ability ability, int level) {
+        int currentValue = abilityData.getResourceValue(ability);
+        if (currentValue == 0) {
+            return;
+        }
+        Optional<AbilityResource> resource = configuredResource(ability, level);
+        if (resource.isEmpty()) {
+            clear(player, abilityData, ability);
+        } else {
+            storeValue(player, abilityData, ability, level, resource.get(),
+                    clampToMaxValue(resource.get(), currentValue), false);
+        }
+    }
+
+    private static void clearAll(ServerPlayer player, AbilityData abilityData) {
+        for (Ability ability : heldAbilities(abilityData)) {
+            clear(player, abilityData, ability);
+        }
+    }
+
+    private static void clear(ServerPlayer player, AbilityData abilityData, Ability ability) {
+        AbilityResourceState state = abilityData.getResourceState(ability);
+        if (state == null) {
+            return;
+        }
+        abilityData.removeResource(ability);
+        AbilitySync.syncResourceCleared(player, ability);
+        notifyChanged(player, ability, state.getLevel(), state.getValue(), 0);
+    }
+
+    private static void storeValue(ServerPlayer player, AbilityData abilityData, Ability ability, int level,
+                                   AbilityResource resource, int newValue, boolean restartsHold) {
+        if (newValue == 0) {
+            clear(player, abilityData, ability);
+            return;
+        }
+        int oldValue = abilityData.getResourceValue(ability);
+        AbilityResourceState state = newValue > oldValue ? abilityData.getOrCreateResourceAsNewestGain(ability)
+                : abilityData.getResourceState(ability);
+        boolean levelChanged = oldValue > 0 && state.getLevel() != level;
+        state.store(newValue, level, resource);
+        if (restartsHold) {
+            state.restartHold(resource);
+        }
+        AbilitySync.syncResource(player, ability, state);
+        if (newValue != oldValue || levelChanged) {
+            notifyChanged(player, ability, level, oldValue, newValue);
+        }
+    }
+
+    private static void notifyChanged(ServerPlayer player, Ability ability, int level, int oldValue, int newValue) {
+        try {
+            ability.onResourceChanged(player, level, oldValue, newValue);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in onResourceChanged; skipping it", ability.getId(), exception);
+        }
+    }
+
+    private static void loseDecayedPoint(ServerPlayer player, AbilityData abilityData, Ability ability, int currentValue) {
+        int level = holderLevel(abilityData, ability);
+        Optional<AbilityResource> resource = configuredResource(ability, level);
+        if (resource.isEmpty()) {
+            clear(player, abilityData, ability);
+        } else {
+            storeValue(player, abilityData, ability, level, resource.get(),
+                    clampToMaxValue(resource.get(), currentValue - 1L), false);
+        }
+    }
+
+    private static int holderLevel(AbilityData abilityData, Ability ability) {
+        return ability instanceof PassiveAbility passive && abilityData.isPassiveDisabled(passive) ? 0
+                : abilityData.getEffectiveLevel(ability);
+    }
+
+    private static Optional<AbilityResource> configuredResource(Ability ability, int level) {
+        return level == 0 ? Optional.empty() : AbilityConfigs.resource(ability, level);
+    }
+
+    private static int clampToMaxValue(AbilityResource resource, long value) {
+        return (int) Mth.clamp(value, 0, resource.maxValue());
+    }
+
+    private static List<Ability> heldAbilities(AbilityData abilityData) {
+        return List.copyOf(abilityData.getResourcesOldestGainFirst().keySet());
+    }
+
+    private static AbilityData getData(Player player) {
+        return player.getData(AbilityAttachments.ABILITY_DATA);
+    }
+}

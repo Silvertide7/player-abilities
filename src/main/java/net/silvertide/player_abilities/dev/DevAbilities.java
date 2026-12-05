@@ -6,6 +6,8 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.AbilityRegistry;
+import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.AbilityResourceColors;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
 public final class DevAbilities {
@@ -33,6 +35,12 @@ public final class DevAbilities {
                     new SteadyHandAbility());
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "riposte"),
                     new RiposteAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo"),
+                    new ResourceLoggingAbility(new AbilityResource(10, 60, 10,
+                            new AbilityResourceColors(0xFF3A2A12, 0xFFE0A030, 0xFFFFE070))));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor"),
+                    new ResourceLoggingAbility(new AbilityResource(100, 40, 2,
+                            new AbilityResourceColors(0xFF401818, 0xFFD04040, 0xFFFF9090))));
         });
     }
 }

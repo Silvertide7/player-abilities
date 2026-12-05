@@ -23,9 +23,9 @@ import net.silvertide.player_abilities.data.ActiveUse;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.RequirementProgress;
 import net.silvertide.player_abilities.network.AbilitySync;
+import net.silvertide.player_abilities.resource.AbilityResources;
 import org.jetbrains.annotations.Nullable;
 
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -122,6 +122,11 @@ public final class AbilityAPI {
                 AbilitySync.syncRequirementProgress(player, gated, null);
             }
         }
+        if (effectiveAfter == 0) {
+            AbilityResources.clear(player, ability);
+        } else {
+            AbilityResources.reclampToLevel(player, ability, effectiveAfter);
+        }
         AbilitySync.syncAbilities(player);
     }
 
@@ -201,6 +206,7 @@ public final class AbilityAPI {
         }
         tickActiveUse(player, abilityData);
         tickEffects(player, abilityData);
+        AbilityResources.tickDecay(player, abilityData);
     }
 
     private static void announceReadyIfUsable(ServerPlayer player, AbilityData abilityData, GatedAbility ability) {
@@ -528,6 +534,7 @@ public final class AbilityAPI {
             if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
                 deactivatePassive(player, passive, rawLevel);
             }
+            AbilityResources.clear(player, ability);
         }
         for (Ability ability : newlyEnabled) {
             int level = abilityData.getEffectiveLevel(ability);
@@ -558,6 +565,7 @@ public final class AbilityAPI {
                 activatePassive(player, passive, level);
             } else {
                 deactivatePassive(player, passive, level);
+                AbilityResources.clear(player, passive);
             }
         }
         AbilitySync.syncAbilities(player);
@@ -658,6 +666,34 @@ public final class AbilityAPI {
             AbilitySync.syncCooldown(player, ability, new Cooldown(0, 0));
             announceReadyIfUsable(player, abilityData, ability);
         }
+    }
+
+    public static void reduceCooldown(ServerPlayer player, GatedAbility ability, int ticks) {
+        if (ticks <= 0) {
+            return;
+        }
+        AbilityData abilityData = getData(player);
+        abilityData.getCooldown(ability).ifPresent(cooldown -> {
+            Cooldown reduced = cooldown.reducedKeepingFinalTick(ticks);
+            abilityData.setCooldown(ability, reduced);
+            AbilitySync.syncCooldown(player, ability, reduced);
+        });
+    }
+
+    public static int getResourceValue(Player player, Ability ability) {
+        return getData(player).getResourceValue(ability);
+    }
+
+    public static boolean canHoldResource(Player player, Ability ability) {
+        return AbilityResources.canHold(player, ability);
+    }
+
+    public static int setResourceValue(ServerPlayer player, Ability ability, int value) {
+        return AbilityResources.setValue(player, ability, value);
+    }
+
+    public static int addResourceValue(ServerPlayer player, Ability ability, int amount) {
+        return AbilityResources.addValue(player, ability, amount);
     }
 
     private static int applyCooldownAttribute(ServerPlayer player, int baseTicks) {

@@ -20,6 +20,10 @@ public record Cooldown(int totalTicks, int remainingTicks) {
         return new Cooldown(totalTicks, remainingTicks - 1);
     }
 
+    public Cooldown reducedKeepingFinalTick(int ticks) {
+        return new Cooldown(totalTicks, Math.max(1, remainingTicks - ticks));
+    }
+
     public boolean isExpired() {
         return remainingTicks <= 0;
     }

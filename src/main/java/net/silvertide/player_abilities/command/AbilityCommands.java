@@ -33,6 +33,10 @@ public final class AbilityCommands {
     private static final SuggestionProvider<CommandSourceStack> ABILITY_SUGGESTIONS =
             (context, builder) -> SharedSuggestionProvider.suggestResource(AbilityRegistry.ABILITIES.keySet(), builder);
 
+    private interface ResourceChange {
+        int apply(ServerPlayer player, Ability ability, int valueOrAmount);
+    }
+
     private AbilityCommands() {
     }
 
@@ -56,7 +60,25 @@ public final class AbilityCommands {
                                         .suggests(ABILITY_SUGGESTIONS)
                                         .executes(context -> revoke(context, DEFAULT_COMMAND_SOURCE))
                                         .then(Commands.argument("source", ResourceLocationArgument.id())
-                                                .executes(context -> revoke(context, ResourceLocationArgument.getId(context, "source"))))))));
+                                                .executes(context -> revoke(context, ResourceLocationArgument.getId(context, "source")))))))
+                .then(Commands.literal("resource")
+                        .then(Commands.literal("get")
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .then(Commands.argument("ability", ResourceLocationArgument.id())
+                                                .suggests(ABILITY_SUGGESTIONS)
+                                                .executes(AbilityCommands::getResourceValue))))
+                        .then(Commands.literal("set")
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .then(Commands.argument("ability", ResourceLocationArgument.id())
+                                                .suggests(ABILITY_SUGGESTIONS)
+                                                .then(Commands.argument("value", IntegerArgumentType.integer(0))
+                                                        .executes(context -> changeResourceValue(context, "value", AbilityAPI::setResourceValue))))))
+                        .then(Commands.literal("add")
+                                .then(Commands.argument("player", EntityArgument.player())
+                                        .then(Commands.argument("ability", ResourceLocationArgument.id())
+                                                .suggests(ABILITY_SUGGESTIONS)
+                                                .then(Commands.argument("amount", IntegerArgumentType.integer())
+                                                        .executes(context -> changeResourceValue(context, "amount", AbilityAPI::addResourceValue))))))));
     }
 
     private static int grant(CommandContext<CommandSourceStack> context, int level, ResourceLocation grantSource) throws CommandSyntaxException {
@@ -84,6 +106,30 @@ public final class AbilityCommands {
         context.getSource().sendFailure(Component.literal(
                 player.getName().getString() + " does not have " + ability.getId() + " from source " + grantSource));
         return 0;
+    }
+
+    private static int getResourceValue(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+        ServerPlayer player = EntityArgument.getPlayer(context, "player");
+        Ability ability = resolveAbility(context);
+        int value = AbilityAPI.getResourceValue(player, ability);
+        context.getSource().sendSuccess(() -> Component.literal(
+                player.getName().getString() + " has " + value + " " + ability.getId() + " resource"), false);
+        return value;
+    }
+
+    private static int changeResourceValue(CommandContext<CommandSourceStack> context, String argumentName,
+                                           ResourceChange change) throws CommandSyntaxException {
+        ServerPlayer player = EntityArgument.getPlayer(context, "player");
+        Ability ability = resolveAbility(context);
+        if (!AbilityAPI.canHoldResource(player, ability)) {
+            context.getSource().sendFailure(Component.literal(
+                    player.getName().getString() + " has no resource for " + ability.getId()));
+            return 0;
+        }
+        int value = change.apply(player, ability, IntegerArgumentType.getInteger(context, argumentName));
+        context.getSource().sendSuccess(() -> Component.literal(
+                player.getName().getString() + " now has " + value + " " + ability.getId() + " resource"), true);
+        return Command.SINGLE_SUCCESS;
     }
 
     private static Ability resolveAbility(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {

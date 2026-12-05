@@ -17,12 +17,14 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
+import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.network.SyncAbilityConfigsPayload;
+import net.silvertide.player_abilities.resource.AbilityResources;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -52,7 +54,9 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "kill_requirement", "damage_taken_requirement", "use_ticks",
             "effect_duration_ticks", "max_level", "category", "pmmo_use_requirement", "pmmo_grants",
-            "puffish_grants", "attribute_grants", "effect_grants");
+            "puffish_grants", "attribute_grants", "effect_grants", "resource");
+    private static final String RESOURCE_CONFIG_KEY = "resource";
+    private static final Set<String> KNOWN_RESOURCE_CONFIG_KEYS = Set.of("max_value", "hold_ticks", "decay_interval_ticks");
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> rawEntries, ResourceManager resourceManager, ProfilerFiller profiler) {
@@ -68,6 +72,13 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                         .filter(key -> !KNOWN_CONFIG_KEYS.contains(key))
                         .forEach(key -> PlayerAbilities.LOGGER.warn(
                                 "player_abilities config for {} has unknown key '{}' (typo?)", abilityId, key));
+                JsonElement resourceJson = json.getAsJsonObject().get(RESOURCE_CONFIG_KEY);
+                if (resourceJson != null && resourceJson.isJsonObject()) {
+                    resourceJson.getAsJsonObject().keySet().stream()
+                            .filter(key -> !KNOWN_RESOURCE_CONFIG_KEYS.contains(key))
+                            .forEach(key -> PlayerAbilities.LOGGER.warn(
+                                    "player_abilities config for {} has unknown resource key '{}' (typo?)", abilityId, key));
+                }
             }
             AbilityConfig.CODEC.parse(JsonOps.INSTANCE, json)
                     .resultOrPartial(error -> PlayerAbilities.LOGGER.warn(
@@ -107,6 +118,28 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         if (!(ability instanceof PassiveAbility)) {
             warnInapplicable(ability, config.attributeGrants(), "attribute_grants");
+        }
+        if (!declaresResourceAtAnyLevel(ability)) {
+            warnInapplicable(ability, config.resource(), RESOURCE_CONFIG_KEY);
+        }
+    }
+
+    private static boolean declaresResourceAtAnyLevel(Ability ability) {
+        for (int level = AbilityAPI.MIN_LEVEL; level <= ability.getMaxLevel(); level++) {
+            if (declaredResource(ability, level).isPresent()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Optional<AbilityResource> declaredResource(Ability ability, int level) {
+        try {
+            return ability.getResource(level);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getResource; treating it as having no resource",
+                    ability.getId(), exception);
+            return Optional.empty();
         }
     }
 
@@ -156,11 +189,12 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         Set<Ability> newlyEnabled = pendingNewlyEnabled;
         pendingNewlyDisabled = Set.of();
         pendingNewlyEnabled = Set.of();
-        if (newlyDisabled.isEmpty() && newlyEnabled.isEmpty()) {
-            return;
-        }
-        event.getRelevantPlayers().forEach(player ->
-                AbilityAPI.applyEnabledTransitions(player, newlyDisabled, newlyEnabled));
+        event.getRelevantPlayers().forEach(player -> {
+            if (!newlyDisabled.isEmpty() || !newlyEnabled.isEmpty()) {
+                AbilityAPI.applyEnabledTransitions(player, newlyDisabled, newlyEnabled);
+            }
+            AbilityResources.reclampAllToCurrentConfig(player);
+        });
     }
 
     private static SyncAbilityConfigsPayload buildSyncPayload() {
@@ -237,6 +271,14 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         return config != null && config.effectGrants().isPresent()
                 ? config.effectGrants().get().stream().map(grantConfig -> grantConfig.resolve(level)).toList()
                 : ability.getEffectGrants(level);
+    }
+
+    public static Optional<AbilityResource> resource(Ability ability, int level) {
+        Optional<AbilityResource> declared = declaredResource(ability, level);
+        AbilityConfig config = configs.get(ability);
+        return config != null && config.resource().isPresent()
+                ? declared.map(resource -> config.resource().get().applyTo(resource, level))
+                : declared;
     }
 
     public static int maxLevel(Ability ability) {

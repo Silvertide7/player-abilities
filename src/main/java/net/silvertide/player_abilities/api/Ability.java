@@ -8,6 +8,7 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.config.AbilityConfig;
 
 import java.util.List;
+import java.util.Optional;
 
 public abstract class Ability {
     public static final ResourceLocation GENERAL_CATEGORY = PlayerAbilities.id("general");
@@ -52,6 +53,13 @@ public abstract class Ability {
     }
 
     public void onEffectEnd(ServerPlayer player, int level, boolean expired) {
+    }
+
+    public Optional<AbilityResource> getResource(int level) {
+        return Optional.empty();
+    }
+
+    public void onResourceChanged(ServerPlayer player, int level, int oldValue, int newValue) {
     }
 
     protected static int byLevel(int level, int... values) {

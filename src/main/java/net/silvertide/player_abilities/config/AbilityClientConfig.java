@@ -25,10 +25,17 @@ public final class AbilityClientConfig {
         }
     }
 
+    public enum ResourcePosition {
+        CROSSHAIR,
+        HOTBAR,
+        OFF
+    }
+
     public static final ModConfigSpec SPEC;
     public static final ModConfigSpec.BooleanValue WHEEL_GROUP_BY_CATEGORY;
     public static final ModConfigSpec.EnumValue<HudDisplay> HUD_DISPLAY;
     public static final ModConfigSpec.EnumValue<HudPosition> HUD_POSITION;
+    public static final ModConfigSpec.EnumValue<ResourcePosition> RESOURCE_POSITION;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -45,6 +52,12 @@ public final class AbilityClientConfig {
         HUD_POSITION = builder
                 .comment("Screen corner for the ability HUD (selected ability, active effects, ready notices).")
                 .defineEnum("hud_position", HudPosition.BOTTOM_LEFT);
+        RESOURCE_POSITION = builder
+                .comment("Where ability resource bars are drawn:",
+                        "CROSSHAIR - centred just below the crosshair.",
+                        "HOTBAR - centred above the hotbar, clear of the XP bar and the held item name.",
+                        "OFF - hidden.")
+                .defineEnum("resource_position", ResourcePosition.CROSSHAIR);
         SPEC = builder.build();
     }
 

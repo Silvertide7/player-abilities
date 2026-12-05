@@ -85,6 +85,21 @@ public final class ClientPayloadHandlers {
         });
     }
 
+    public static void handleSyncResource(SyncResourcePayload payload, IPayloadContext context) {
+        Ability ability = AbilityRegistry.ABILITIES.get(payload.abilityId());
+        if (ability == null) {
+            return;
+        }
+        var abilityData = context.player().getData(AbilityAttachments.ABILITY_DATA);
+        if (payload.isCleared()) {
+            abilityData.applySyncedResourceClear(ability);
+        } else {
+            AbilityConfigs.resource(ability, payload.level()).ifPresent(resource -> abilityData.applySyncedResource(ability,
+                    resource.colors(), payload.value(), payload.maxValue(), payload.holdTicksRemaining(),
+                    payload.holdTicksTotal()));
+        }
+    }
+
     public static void handleSyncUseState(SyncUseStatePayload payload, IPayloadContext context) {
         var abilityData = context.player().getData(AbilityAttachments.ABILITY_DATA);
         Optional<ActiveAbility> usingAbility = payload.usingAbilityId().flatMap(AbilityRegistry::getActive);

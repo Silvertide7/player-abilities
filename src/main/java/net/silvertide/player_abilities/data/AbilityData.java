@@ -7,6 +7,7 @@ import net.minecraft.world.phys.Vec3;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityRegistry;
+import net.silvertide.player_abilities.api.AbilityResourceColors;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.api.GatedAbility;
@@ -21,9 +22,11 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.SequencedMap;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -59,6 +62,8 @@ public class AbilityData {
     private final Map<GatedAbility, RequirementProgress> requirementProgress = new HashMap<>();
     private final Map<GatedAbility, RequirementProgress> requirementProgressView = Collections.unmodifiableMap(requirementProgress);
     private final Set<PassiveAbility> disabledPassives = new HashSet<>();
+    private final SequencedMap<Ability, AbilityResourceState> resources = new LinkedHashMap<>();
+    private final SequencedMap<Ability, AbilityResourceState> resourcesView = Collections.unmodifiableSequencedMap(resources);
     @Nullable
     private List<TriggeredGrant> cachedTriggeredGrants;
     private int cachedTriggeredGeneration = -1;
@@ -409,6 +414,55 @@ public class AbilityData {
         }
         expired.sort(Comparator.comparing(Ability::getId));
         return expired;
+    }
+
+    public int getResourceValue(Ability ability) {
+        AbilityResourceState state = resources.get(ability);
+        return state == null ? 0 : state.getValue();
+    }
+
+    @Nullable
+    public AbilityResourceState getResourceState(Ability ability) {
+        return resources.get(ability);
+    }
+
+    public SequencedMap<Ability, AbilityResourceState> getResourcesOldestGainFirst() {
+        return resourcesView;
+    }
+
+    public AbilityResourceState getOrCreateResourceAsNewestGain(Ability ability) {
+        AbilityResourceState existing = resources.remove(ability);
+        AbilityResourceState state = existing == null ? new AbilityResourceState() : existing;
+        resources.put(ability, state);
+        return state;
+    }
+
+    public void removeResource(Ability ability) {
+        resources.remove(ability);
+    }
+
+    public void applySyncedResource(Ability ability, AbilityResourceColors colors, int value, int maxValue,
+                                    int holdTicksRemaining, int holdTicksTotal) {
+        AbilityResourceState state = resources.get(ability);
+        if (state == null || value > state.getValue()) {
+            state = getOrCreateResourceAsNewestGain(ability);
+        }
+        state.applySynced(colors, value, maxValue, holdTicksRemaining, holdTicksTotal);
+    }
+
+    public void applySyncedResourceClear(Ability ability) {
+        AbilityResourceState state = resources.get(ability);
+        if (state != null) {
+            state.applySyncedClear();
+        }
+    }
+
+    public void tickResourcesClient() {
+        if (resources.isEmpty()) {
+            return;
+        }
+        resources.values().forEach(AbilityResourceState::tickClientDisplay);
+        resources.values().removeIf(AbilityResourceState::isFadedOut);
     }
 
     public void replaceSyncedState(Map<Ability, Integer> grantedLevels, Set<PassiveAbility> newDisabledPassives,

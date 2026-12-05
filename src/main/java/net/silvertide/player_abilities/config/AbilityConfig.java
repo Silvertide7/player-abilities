@@ -5,9 +5,11 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 
@@ -26,7 +28,8 @@ public record AbilityConfig(Optional<Boolean> enabled,
                             Optional<List<PmmoGrant>> pmmoGrants,
                             Optional<List<PuffishGrant>> puffishGrants,
                             Optional<List<AttributeGrantConfig>> attributeGrants,
-                            Optional<List<EffectGrantConfig>> effectGrants) {
+                            Optional<List<EffectGrantConfig>> effectGrants,
+                            Optional<ResourceConfig> resource) {
 
     public record PmmoUseRequirement(String skill, LeveledValue<Integer> level) {
         public static final Codec<PmmoUseRequirement> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -81,6 +84,26 @@ public record AbilityConfig(Optional<Boolean> enabled,
         }
     }
 
+    public record ResourceConfig(Optional<LeveledValue<Integer>> maxValue, Optional<LeveledValue<Integer>> holdTicks,
+                                 Optional<LeveledValue<Integer>> decayIntervalTicks) {
+        public static final Codec<ResourceConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
+                LeveledValue.codec(ExtraCodecs.POSITIVE_INT).optionalFieldOf("max_value")
+                        .forGetter(ResourceConfig::maxValue),
+                LeveledValue.codec(ExtraCodecs.NON_NEGATIVE_INT).optionalFieldOf("hold_ticks")
+                        .forGetter(ResourceConfig::holdTicks),
+                LeveledValue.codec(ExtraCodecs.NON_NEGATIVE_INT).optionalFieldOf("decay_interval_ticks")
+                        .forGetter(ResourceConfig::decayIntervalTicks)
+        ).apply(instance, ResourceConfig::new));
+
+        public AbilityResource applyTo(AbilityResource declared, int level) {
+            return new AbilityResource(
+                    maxValue.map(leveled -> leveled.resolve(level)).orElse(declared.maxValue()),
+                    holdTicks.map(leveled -> leveled.resolve(level)).orElse(declared.holdTicks()),
+                    decayIntervalTicks.map(leveled -> leveled.resolve(level)).orElse(declared.decayIntervalTicks()),
+                    declared.colors());
+        }
+    }
+
     public static final Codec<AbilityConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.BOOL.optionalFieldOf("enabled").forGetter(AbilityConfig::enabled),
             LeveledValue.codec(Codec.INT).optionalFieldOf("cooldown_ticks").forGetter(AbilityConfig::cooldownTicks),
@@ -94,6 +117,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
             PmmoGrant.CODEC.listOf().optionalFieldOf("pmmo_grants").forGetter(AbilityConfig::pmmoGrants),
             PuffishGrant.CODEC.listOf().optionalFieldOf("puffish_grants").forGetter(AbilityConfig::puffishGrants),
             AttributeGrantConfig.CODEC.listOf().optionalFieldOf("attribute_grants").forGetter(AbilityConfig::attributeGrants),
-            EffectGrantConfig.CODEC.listOf().optionalFieldOf("effect_grants").forGetter(AbilityConfig::effectGrants)
+            EffectGrantConfig.CODEC.listOf().optionalFieldOf("effect_grants").forGetter(AbilityConfig::effectGrants),
+            ResourceConfig.CODEC.optionalFieldOf("resource").forGetter(AbilityConfig::resource)
     ).apply(instance, AbilityConfig::new));
 }

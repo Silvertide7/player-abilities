@@ -18,6 +18,7 @@ import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
 import net.silvertide.player_abilities.network.AbilitySync;
+import net.silvertide.player_abilities.resource.AbilityResources;
 
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -36,10 +37,15 @@ public final class PlayerLifecycleHandler {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOW)
     public static void onClone(PlayerEvent.Clone event) {
-        if (!event.isWasDeath() && event.getOriginal() instanceof ServerPlayer originalPlayer) {
-            AbilityAPI.cancelUse(originalPlayer);
+        if (event.getOriginal() instanceof ServerPlayer originalPlayer) {
+            if (!event.isWasDeath()) {
+                AbilityAPI.cancelUse(originalPlayer);
+            }
+            if (event.getEntity() instanceof ServerPlayer replacementPlayer) {
+                AbilityResources.clearAllLeftOnReplacedPlayer(originalPlayer, replacementPlayer);
+            }
         }
         AbilityTickJobs.cancelPlayerJobs(event.getEntity().getUUID());
     }
@@ -66,6 +72,7 @@ public final class PlayerLifecycleHandler {
     public static void onLogout(PlayerEvent.PlayerLoggedOutEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             AbilityAPI.cancelUse(serverPlayer);
+            AbilityResources.clearAll(serverPlayer);
         }
     }
 
@@ -74,6 +81,7 @@ public final class PlayerLifecycleHandler {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             AbilityAPI.cancelUse(serverPlayer);
             AbilityAPI.clearEffects(serverPlayer);
+            AbilityResources.clearAll(serverPlayer);
             AbilityAPI.fireTrigger(PlayerTriggers.DEATH, serverPlayer, event.getSource());
         }
         if (event.getSource().getEntity() instanceof ServerPlayer killer) {
@@ -135,6 +143,7 @@ public final class PlayerLifecycleHandler {
             abilityData.tickCooldowns();
             abilityData.incrementUseElapsed();
             abilityData.tickEffectsClient();
+            abilityData.tickResourcesClient();
         }
     }
 

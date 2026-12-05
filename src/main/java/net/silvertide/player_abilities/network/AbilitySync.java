@@ -9,6 +9,7 @@ import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
+import net.silvertide.player_abilities.data.AbilityResourceState;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.RequirementProgress;
 import org.jetbrains.annotations.Nullable;
@@ -58,12 +59,22 @@ public final class AbilitySync {
         PacketDistributor.sendToPlayer(player, new AbilityReadyPayload(ability.getId()));
     }
 
+    public static void syncResource(ServerPlayer player, Ability ability, AbilityResourceState state) {
+        PacketDistributor.sendToPlayer(player, new SyncResourcePayload(ability.getId(), state.getLevel(), state.getValue(),
+                state.getMaxValue(), state.getHoldTicksRemaining(), state.getHoldTicksTotal()));
+    }
+
+    public static void syncResourceCleared(ServerPlayer player, Ability ability) {
+        PacketDistributor.sendToPlayer(player, SyncResourcePayload.cleared(ability.getId()));
+    }
+
     public static void syncAllState(ServerPlayer player) {
         syncAbilities(player);
         syncEffects(player);
         AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
         abilityData.getCooldowns().forEach((ability, cooldown) -> syncCooldown(player, ability, cooldown));
         abilityData.getRequirementProgressMap().forEach((ability, progress) -> syncRequirementProgress(player, ability, progress));
+        abilityData.getResourcesOldestGainFirst().forEach((ability, state) -> syncResource(player, ability, state));
     }
 
     private static SyncAbilitiesPayload buildAbilitiesPayload(ServerPlayer player) {

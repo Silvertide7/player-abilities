@@ -1,0 +1,3 @@
+{
+  "resource": { "max_value": 60, "hold_ticks": 20, "decay_interval_ticks": 3 }
+}
