@@ -226,9 +226,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         pendingNewlyDisabled = Set.of();
         pendingNewlyEnabled = Set.of();
         event.getRelevantPlayers().forEach(player -> {
-            if (!newlyDisabled.isEmpty() || !newlyEnabled.isEmpty()) {
-                AbilityAPI.applyEnabledTransitions(player, newlyDisabled, newlyEnabled);
-            }
+            AbilityAPI.applyEnabledTransitions(player, newlyDisabled, newlyEnabled);
             AbilityResources.reclampAllToCurrentConfig(player);
         });
     }
