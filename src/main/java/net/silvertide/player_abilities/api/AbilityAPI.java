@@ -699,6 +699,10 @@ public final class AbilityAPI {
         return getData(player).getResourceValue(ability);
     }
 
+    public static int getResourceMaxValue(Player player, Ability ability) {
+        return AbilityResources.maxValue(player, ability);
+    }
+
     public static boolean canHoldResource(Player player, Ability ability) {
         return AbilityResources.canHold(player, ability);
     }

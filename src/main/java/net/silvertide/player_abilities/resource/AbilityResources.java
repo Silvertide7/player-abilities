@@ -26,6 +26,10 @@ public final class AbilityResources {
         return configuredResource(ability, holderLevel(getData(player), ability)).isPresent();
     }
 
+    public static int maxValue(Player player, Ability ability) {
+        return configuredResource(ability, holderLevel(getData(player), ability)).map(AbilityResource::maxValue).orElse(0);
+    }
+
     public static boolean meetsCost(Player player, AbilityResourceCost cost) {
         if (cost.required().isNone()) {
             return true;
