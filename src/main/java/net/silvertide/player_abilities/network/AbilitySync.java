@@ -85,6 +85,7 @@ public final class AbilitySync {
         Set<ResourceLocation> disabledPassiveIds = abilityData.getDisabledPassives().stream()
                 .map(Ability::getId).collect(Collectors.toSet());
         return new SyncAbilitiesPayload(player.getId(), grantedLevels, disabledPassiveIds,
-                abilityData.getSelected().map(Ability::getId));
+                abilityData.getSelected().map(Ability::getId),
+                abilityData.getPinned().stream().map(Ability::getId).toList());
     }
 }

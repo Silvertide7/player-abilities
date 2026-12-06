@@ -13,9 +13,11 @@ public final class AbilityNetworking {
 
     @SubscribeEvent
     public static void registerPayloads(RegisterPayloadHandlersEvent event) {
-        PayloadRegistrar registrar = event.registrar(PlayerAbilities.MOD_ID).versioned("2");
+        PayloadRegistrar registrar = event.registrar(PlayerAbilities.MOD_ID).versioned("3");
         registrar.playToServer(UseAbilityPayload.TYPE, UseAbilityPayload.STREAM_CODEC, ServerPayloadHandlers::handleUse);
+        registrar.playToServer(ReleaseUsePayload.TYPE, ReleaseUsePayload.STREAM_CODEC, ServerPayloadHandlers::handleReleaseUse);
         registrar.playToServer(SelectAbilityPayload.TYPE, SelectAbilityPayload.STREAM_CODEC, ServerPayloadHandlers::handleSelect);
+        registrar.playToServer(SetPinnedPayload.TYPE, SetPinnedPayload.STREAM_CODEC, ServerPayloadHandlers::handleSetPinned);
         registrar.playToClient(SyncAbilitiesPayload.TYPE, SyncAbilitiesPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncAbilities);
         registrar.playToServer(TogglePassivePayload.TYPE, TogglePassivePayload.STREAM_CODEC, ServerPayloadHandlers::handleTogglePassive);
         registrar.playToClient(SyncCooldownPayload.TYPE, SyncCooldownPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncCooldown);

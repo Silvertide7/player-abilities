@@ -32,6 +32,7 @@ import java.util.stream.Collectors;
 
 public class AbilityData {
     public static final ResourceLocation CLIENT_SYNCED_SOURCE = PlayerAbilities.id("client_synced");
+    public static final int MAX_PINNED_ABILITIES = 8;
 
     public static final Codec<AbilityData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.unboundedMap(ResourceLocation.CODEC, Codec.unboundedMap(ResourceLocation.CODEC, Codec.INT))
@@ -49,7 +50,9 @@ public class AbilityData {
             ResourceLocation.CODEC.listOf().optionalFieldOf("disabled_passives", List.of())
                     .forGetter(AbilityData::disabledPassivesAsIds),
             ResourceLocation.CODEC.optionalFieldOf("selected")
-                    .forGetter(abilityData -> abilityData.getSelected().map(Ability::getId))
+                    .forGetter(abilityData -> abilityData.getSelected().map(Ability::getId)),
+            ResourceLocation.CODEC.listOf().optionalFieldOf("pinned", List.of())
+                    .forGetter(abilityData -> abilityData.pinned.stream().map(Ability::getId).toList())
     ).apply(instance, AbilityData::fromSerialized));
 
     public record TriggeredGrant(TriggeredAbility<?> ability, int level) {
@@ -62,6 +65,7 @@ public class AbilityData {
     private final Map<GatedAbility, RequirementProgress> requirementProgress = new HashMap<>();
     private final Map<GatedAbility, RequirementProgress> requirementProgressView = Collections.unmodifiableMap(requirementProgress);
     private final Set<PassiveAbility> disabledPassives = new HashSet<>();
+    private final List<ActiveAbility> pinned = new ArrayList<>();
     private final SequencedMap<Ability, AbilityResourceState> resources = new LinkedHashMap<>();
     private final SequencedMap<Ability, AbilityResourceState> resourcesView = Collections.unmodifiableSequencedMap(resources);
     @Nullable
@@ -79,7 +83,8 @@ public class AbilityData {
                                               Map<ResourceLocation, ActiveEffect> effectsByAbilityId,
                                               Map<ResourceLocation, RequirementProgress> requirementsByAbilityId,
                                               List<ResourceLocation> disabledPassiveIds,
-                                              Optional<ResourceLocation> selectedId) {
+                                              Optional<ResourceLocation> selectedId,
+                                              List<ResourceLocation> pinnedIds) {
         AbilityData abilityData = new AbilityData();
         grantLevelsBySource.forEach((source, abilityLevels) -> abilityLevels.forEach((abilityId, level) -> {
             Ability ability = AbilityRegistry.ABILITIES.get(abilityId);
@@ -102,6 +107,11 @@ public class AbilityData {
         disabledPassiveIds.forEach(abilityId ->
                 AbilityRegistry.getPassive(abilityId).ifPresent(abilityData.disabledPassives::add));
         selectedId.flatMap(AbilityRegistry::getActive).ifPresent(active -> abilityData.selected = active);
+        pinnedIds.stream()
+                .flatMap(abilityId -> AbilityRegistry.getActive(abilityId).stream())
+                .distinct()
+                .limit(MAX_PINNED_ABILITIES)
+                .forEach(abilityData.pinned::add);
         return abilityData;
     }
 
@@ -242,6 +252,52 @@ public class AbilityData {
 
     public void setSelected(@Nullable ActiveAbility ability) {
         this.selected = ability;
+    }
+
+    public List<ActiveAbility> getPinned() {
+        return pinned.stream().filter(this::isGranted).toList();
+    }
+
+    public boolean isPinned(ActiveAbility ability) {
+        return pinned.contains(ability);
+    }
+
+    public boolean pin(ActiveAbility ability) {
+        if (pinned.contains(ability) || getPinned().size() >= MAX_PINNED_ABILITIES) {
+            return false;
+        }
+        if (pinned.size() >= MAX_PINNED_ABILITIES) {
+            pinned.removeIf(pinnedAbility -> !isGranted(pinnedAbility));
+        }
+        return pinned.add(ability);
+    }
+
+    public boolean movePin(ActiveAbility ability, int position) {
+        List<ActiveAbility> visiblePins = getPinned();
+        int currentPosition = visiblePins.indexOf(ability);
+        if (currentPosition < 0) {
+            if (!pin(ability)) {
+                return false;
+            }
+            if (position < visiblePins.size()) {
+                pinned.remove(ability);
+                pinned.add(pinned.indexOf(visiblePins.get(position)), ability);
+            }
+            return true;
+        }
+        ActiveAbility occupant = visiblePins.get(Math.min(position, visiblePins.size() - 1));
+        Collections.swap(pinned, pinned.indexOf(ability), pinned.indexOf(occupant));
+        return true;
+    }
+
+    public void pinWhileEveryOtherGrantedActiveIsPinned(ActiveAbility newlyGranted) {
+        if (getPinned().size() == getGrantedActives().size() - 1) {
+            pin(newlyGranted);
+        }
+    }
+
+    public void unpin(ActiveAbility ability) {
+        pinned.remove(ability);
     }
 
     public Optional<ActiveEffect> getEffect(Ability ability) {
@@ -466,7 +522,7 @@ public class AbilityData {
     }
 
     public void replaceSyncedState(Map<Ability, Integer> grantedLevels, Set<PassiveAbility> newDisabledPassives,
-                                   @Nullable ActiveAbility newSelected) {
+                                   @Nullable ActiveAbility newSelected, List<ActiveAbility> newPinned) {
         cachedTriggeredGrants = null;
         grants.clear();
         if (!grantedLevels.isEmpty()) {
@@ -475,5 +531,7 @@ public class AbilityData {
         disabledPassives.clear();
         disabledPassives.addAll(newDisabledPassives);
         selected = newSelected;
+        pinned.clear();
+        pinned.addAll(newPinned);
     }
 }

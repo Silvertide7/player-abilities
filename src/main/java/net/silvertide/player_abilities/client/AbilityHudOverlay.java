@@ -1,6 +1,7 @@
 package net.silvertide.player_abilities.client;
 
 import net.minecraft.client.DeltaTracker;
+import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
@@ -23,7 +24,9 @@ import net.silvertide.player_abilities.data.ActiveUse;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.RequirementProgress;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -48,6 +51,12 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final int EFFECT_ICON_SIZE = 10;
     private static final int STATUS_LINE_OFFSET = 10;
     private static final int READY_NOTICE_COLOR = 0xFF66DD66;
+    private static final int QUICK_CAST_CELL_SIZE = 18;
+    private static final int QUICK_CAST_ICON_SIZE = 16;
+    private static final int QUICK_CAST_CELL_GAP = 3;
+    private static final float QUICK_CAST_TEXT_SCALE = 0.7f;
+    private static final float TEXT_ABOVE_ICONS_Z = 200.0f;
+    private static final int QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE = (int) (QUICK_CAST_CELL_SIZE / QUICK_CAST_TEXT_SCALE);
 
     private final Map<Ability, EffectLine> effectLineCache = new HashMap<>();
     private int lastCooldownSeconds = -1;
@@ -63,8 +72,15 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private int contextualTicksRemaining;
     private int lastContextualTick = -1;
     private ActiveAbility lastContextualSelected;
+    private final List<QuickCastCell> quickCastCells = new ArrayList<>();
+    private final int[] lastQuickCastSeconds = new int[AbilityKeyMappings.QUICK_CAST.size()];
+    private final String[] lastQuickCastSecondsText = new String[AbilityKeyMappings.QUICK_CAST.size()];
+    private int lastQuickCastRefreshTick = -1;
 
     private record EffectLine(int seconds, Component text) {
+    }
+
+    private record QuickCastCell(ActiveAbility ability, String slotNumber) {
     }
 
     private AbilityHudOverlay() {
@@ -109,11 +125,15 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         } else {
             stackCursor = topSide ? MARGIN : guiGraphics.guiHeight() - MARGIN;
         }
+        refreshQuickCastCellsOncePerTick(player, abilityData);
+        if (isQuickCastStripVisible(displayMode, widgetVisible, abilityData)) {
+            stackCursor = renderQuickCastStrip(guiGraphics, minecraft, abilityData, stackCursor, rightSide, topSide);
+        }
         int effectsCursor = renderReadyNotices(guiGraphics, minecraft, stackCursor, rightSide, topSide);
         if (!widgetVisible) {
             if (showBareIcon) {
                 renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
-                renderCooldownShade(guiGraphics, abilityData.getCooldown(ability), cellX, cellY);
+                renderCooldownShade(guiGraphics, abilityData.getCooldown(ability), cellX, cellY, CELL_SIZE);
             }
             return;
         }
@@ -149,20 +169,101 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
                 cellX + (CELL_SIZE - ICON_SIZE) / 2, cellY + (CELL_SIZE - ICON_SIZE) / 2, ICON_SIZE);
     }
 
-    private void renderCooldownShade(GuiGraphics guiGraphics, Optional<Cooldown> cooldown, int cellX, int cellY) {
+    private void renderCooldownShade(GuiGraphics guiGraphics, Optional<Cooldown> cooldown, int cellX, int cellY, int cellSize) {
         cooldown.ifPresent(activeCooldown -> {
             float remainingFraction = activeCooldown.totalTicks() <= 0 ? 0.0f
                     : (float) activeCooldown.remainingTicks() / activeCooldown.totalTicks();
-            int overlayHeight = Mth.ceil(CELL_SIZE * remainingFraction);
-            guiGraphics.fill(cellX, cellY + CELL_SIZE - overlayHeight, cellX + CELL_SIZE, cellY + CELL_SIZE, COOLDOWN_OVERLAY);
+            int overlayHeight = Mth.ceil(cellSize * remainingFraction);
+            guiGraphics.fill(cellX, cellY + cellSize - overlayHeight, cellX + cellSize, cellY + cellSize, COOLDOWN_OVERLAY);
         });
+    }
+
+    private void refreshQuickCastCellsOncePerTick(LocalPlayer player, AbilityData abilityData) {
+        if (player.tickCount == lastQuickCastRefreshTick) {
+            return;
+        }
+        lastQuickCastRefreshTick = player.tickCount;
+        quickCastCells.clear();
+        List<ActiveAbility> pinned = null;
+        for (int pinSlot = 0; pinSlot < AbilityKeyMappings.QUICK_CAST.size(); pinSlot++) {
+            KeyMapping quickCastKey = AbilityKeyMappings.QUICK_CAST.get(pinSlot);
+            if (quickCastKey.isUnbound()) {
+                continue;
+            }
+            if (pinned == null) {
+                pinned = abilityData.getPinned();
+            }
+            if (pinSlot < pinned.size()) {
+                quickCastCells.add(new QuickCastCell(pinned.get(pinSlot), String.valueOf(pinSlot + 1)));
+            }
+        }
+    }
+
+    private boolean isQuickCastStripVisible(AbilityClientConfig.HudDisplay displayMode, boolean widgetVisible,
+                                            AbilityData abilityData) {
+        if (quickCastCells.isEmpty() || displayMode == AbilityClientConfig.HudDisplay.NEVER) {
+            return false;
+        }
+        if (widgetVisible || displayMode == AbilityClientConfig.HudDisplay.MINIMIZE) {
+            return true;
+        }
+        for (QuickCastCell cell : quickCastCells) {
+            if (abilityData.isOnCooldown(cell.ability())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private int renderQuickCastStrip(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
+                                     int stackCursor, boolean rightSide, boolean topSide) {
+        int cellStride = QUICK_CAST_CELL_SIZE + QUICK_CAST_CELL_GAP;
+        int stripWidth = quickCastCells.size() * cellStride - QUICK_CAST_CELL_GAP;
+        int stripX = rightSide ? guiGraphics.guiWidth() - MARGIN - stripWidth : MARGIN;
+        int stripY = topSide ? stackCursor : stackCursor - QUICK_CAST_CELL_SIZE;
+        for (int cellIndex = 0; cellIndex < quickCastCells.size(); cellIndex++) {
+            renderQuickCastCell(guiGraphics, minecraft, abilityData, cellIndex, stripX + cellIndex * cellStride, stripY);
+        }
+        return stackCursor + (topSide ? 1 : -1) * (QUICK_CAST_CELL_SIZE + 4);
+    }
+
+    private void renderQuickCastCell(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
+                                     int cellIndex, int cellX, int cellY) {
+        QuickCastCell cell = quickCastCells.get(cellIndex);
+        guiGraphics.fill(cellX - 1, cellY - 1, cellX + QUICK_CAST_CELL_SIZE + 1, cellY + QUICK_CAST_CELL_SIZE + 1, CELL_BORDER);
+        guiGraphics.fill(cellX, cellY, cellX + QUICK_CAST_CELL_SIZE, cellY + QUICK_CAST_CELL_SIZE, CELL_BACKGROUND);
+        int iconInset = (QUICK_CAST_CELL_SIZE - QUICK_CAST_ICON_SIZE) / 2;
+        AbilityIcons.render(guiGraphics, minecraft.font, cell.ability(), cellX + iconInset, cellY + iconInset, QUICK_CAST_ICON_SIZE);
+        Optional<Cooldown> cooldown = abilityData.getCooldown(cell.ability());
+        renderCooldownShade(guiGraphics, cooldown, cellX, cellY, QUICK_CAST_CELL_SIZE);
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(cellX, cellY, TEXT_ABOVE_ICONS_Z);
+        guiGraphics.pose().scale(QUICK_CAST_TEXT_SCALE, QUICK_CAST_TEXT_SCALE, 1.0f);
+        if (cooldown.isPresent()) {
+            String secondsText = quickCastSecondsText(cellIndex, cooldown.get());
+            guiGraphics.drawString(minecraft.font, secondsText,
+                    (QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE - minecraft.font.width(secondsText)) / 2, 2, TEXT_PRIMARY);
+        }
+        guiGraphics.drawString(minecraft.font, cell.slotNumber(),
+                QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE - minecraft.font.width(cell.slotNumber()),
+                QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE - minecraft.font.lineHeight + 1, TEXT_MUTED);
+        guiGraphics.pose().popPose();
+    }
+
+    private String quickCastSecondsText(int cellIndex, Cooldown cooldown) {
+        int seconds = (cooldown.remainingTicks() + 19) / 20;
+        if (seconds != lastQuickCastSeconds[cellIndex] || lastQuickCastSecondsText[cellIndex] == null) {
+            lastQuickCastSeconds[cellIndex] = seconds;
+            lastQuickCastSecondsText[cellIndex] = String.valueOf(seconds);
+        }
+        return lastQuickCastSecondsText[cellIndex];
     }
 
     private void renderSelectedCell(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
                                     ActiveAbility ability, int cellX, int cellY, boolean rightSide) {
         renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
         Optional<Cooldown> cooldown = abilityData.getCooldown(ability);
-        renderCooldownShade(guiGraphics, cooldown, cellX, cellY);
+        renderCooldownShade(guiGraphics, cooldown, cellX, cellY, CELL_SIZE);
         int textAnchorX = rightSide ? cellX - 4 : cellX + CELL_SIZE + 4;
         String requirementsText = requirementsText(abilityData, ability);
         guiGraphics.pose().pushPose();

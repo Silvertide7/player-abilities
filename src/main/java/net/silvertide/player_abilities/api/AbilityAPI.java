@@ -111,6 +111,9 @@ public final class AbilityAPI {
             if (effectiveAfter == 0 && abilityData.getSelected().filter(active::equals).isPresent()) {
                 abilityData.setSelected(null);
             }
+            if (effectiveBefore == 0) {
+                abilityData.pinWhileEveryOtherGrantedActiveIsPinned(active);
+            }
         }
         if (ability instanceof GatedAbility gated && effectiveAfter == 0) {
             if (abilityData.isOnCooldown(gated)) {
@@ -132,13 +135,7 @@ public final class AbilityAPI {
 
     public static boolean use(ServerPlayer player) {
         AbilityData abilityData = getData(player);
-        Optional<ActiveUse> currentUse = abilityData.getActiveUse();
-        if (currentUse.isPresent()) {
-            if (currentUse.get().getAbility().getUseType() == AbilityUseType.CHANNELED) {
-                finishUse(player);
-            } else {
-                cancelUse(player);
-            }
+        if (finishOrCancelUseInProgress(player, abilityData)) {
             return false;
         }
         Optional<ActiveAbility> selectedAbility = abilityData.getSelected();
@@ -146,14 +143,42 @@ public final class AbilityAPI {
             player.displayClientMessage(Component.translatable("message.player_abilities.no_ability_selected"), true);
             return false;
         }
-        ActiveAbility ability = selectedAbility.get();
-        int level = abilityData.getEffectiveLevel(ability);
-        if (level == 0) {
+        if (!abilityData.isGranted(selectedAbility.get())) {
             abilityData.setSelected(null);
             AbilitySync.syncAbilities(player);
             player.displayClientMessage(Component.translatable("message.player_abilities.no_ability_selected"), true);
             return false;
         }
+        return beginUse(player, abilityData, selectedAbility.get());
+    }
+
+    public static boolean use(ServerPlayer player, ActiveAbility ability) {
+        AbilityData abilityData = getData(player);
+        if (!abilityData.isGranted(ability) || finishOrCancelUseInProgress(player, abilityData)) {
+            return false;
+        }
+        return beginUse(player, abilityData, ability);
+    }
+
+    public static void releaseUse(ServerPlayer player) {
+        finishOrCancelUseInProgress(player, getData(player));
+    }
+
+    private static boolean finishOrCancelUseInProgress(ServerPlayer player, AbilityData abilityData) {
+        Optional<ActiveUse> currentUse = abilityData.getActiveUse();
+        if (currentUse.isEmpty()) {
+            return false;
+        }
+        if (currentUse.get().getAbility().getUseType() == AbilityUseType.CHANNELED) {
+            finishUse(player);
+        } else {
+            cancelUse(player);
+        }
+        return true;
+    }
+
+    private static boolean beginUse(ServerPlayer player, AbilityData abilityData, ActiveAbility ability) {
+        int level = abilityData.getEffectiveLevel(ability);
         abilityData.clearPendingUseData();
         Component abilityName = Component.translatable(ability.getDescriptionId());
         if (!player.isCreative() && abilityData.isOnCooldown(ability)) {

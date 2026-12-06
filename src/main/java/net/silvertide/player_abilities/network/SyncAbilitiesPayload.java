@@ -9,19 +9,22 @@ import net.silvertide.player_abilities.PlayerAbilities;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
 public record SyncAbilitiesPayload(int playerEntityId, Map<ResourceLocation, Integer> grantedLevels,
                                    Set<ResourceLocation> disabledPassiveIds,
-                                   Optional<ResourceLocation> selectedId) implements CustomPacketPayload {
+                                   Optional<ResourceLocation> selectedId,
+                                   List<ResourceLocation> pinnedIds) implements CustomPacketPayload {
     public static final Type<SyncAbilitiesPayload> TYPE = new Type<>(PlayerAbilities.id("sync_abilities"));
     public static final StreamCodec<ByteBuf, SyncAbilitiesPayload> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.VAR_INT, SyncAbilitiesPayload::playerEntityId,
             ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.VAR_INT), SyncAbilitiesPayload::grantedLevels,
             ByteBufCodecs.collection(HashSet::new, ResourceLocation.STREAM_CODEC), SyncAbilitiesPayload::disabledPassiveIds,
             ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC), SyncAbilitiesPayload::selectedId,
+            ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), SyncAbilitiesPayload::pinnedIds,
             SyncAbilitiesPayload::new);
 
     @Override

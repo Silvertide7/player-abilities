@@ -12,9 +12,39 @@ public final class ServerPayloadHandlers {
     }
 
     public static void handleUse(UseAbilityPayload payload, IPayloadContext context) {
-        if (context.player() instanceof ServerPlayer player) {
-            AbilityAPI.use(player);
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
         }
+        AbilityAPI.releaseUse(player);
+        if (payload.quickCastAbilityId().isEmpty()) {
+            AbilityAPI.use(player);
+        } else {
+            payload.quickCastAbilityId().flatMap(AbilityRegistry::getActive)
+                    .ifPresent(active -> AbilityAPI.use(player, active));
+        }
+    }
+
+    public static void handleReleaseUse(ReleaseUsePayload payload, IPayloadContext context) {
+        if (context.player() instanceof ServerPlayer player) {
+            AbilityAPI.releaseUse(player);
+        }
+    }
+
+    public static void handleSetPinned(SetPinnedPayload payload, IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player)) {
+            return;
+        }
+        AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
+        AbilityRegistry.getActive(payload.abilityId())
+                .filter(abilityData::isGranted)
+                .ifPresent(active -> {
+                    if (payload.pinPosition() == SetPinnedPayload.UNPIN) {
+                        abilityData.unpin(active);
+                    } else {
+                        abilityData.movePin(active, Math.max(0, payload.pinPosition()));
+                    }
+                });
+        AbilitySync.syncAbilities(player);
     }
 
     public static void handleTogglePassive(TogglePassivePayload payload, IPayloadContext context) {

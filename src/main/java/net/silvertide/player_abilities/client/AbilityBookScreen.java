@@ -5,6 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.FormattedCharSequence;
 import net.minecraft.util.Mth;
@@ -62,6 +63,8 @@ public final class AbilityBookScreen extends Screen {
     private static final int TOGGLE_OFF_BORDER_HOVER = 0xFFC8C8D6;
     private static final int TOGGLE_TEXT_ON = 0xFFFFFFFF;
     private static final int TOGGLE_TEXT_OFF = 0xFFC0C0C8;
+    private static final int PIN_MARKER_COLOR = 0xFF50C8B4;
+    private static final int PIN_MARKER_WIDTH = 2;
 
     private enum Tab {
         ACTIVE(ActiveAbility.class, "gui.player_abilities.section_active"),
@@ -242,6 +245,9 @@ public final class AbilityBookScreen extends Screen {
             lines.add(Component.translatable("gui.player_abilities.tooltip_toggle_hint")
                     .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
         }
+        if (ability instanceof ActiveAbility active) {
+            lines.add(pinHint(active).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+        }
         if (ability instanceof GatedAbility gated) {
             int cooldownTicks = AbilityConfigs.cooldownTicks(gated, level);
             if (cooldownTicks > 0) {
@@ -261,6 +267,16 @@ public final class AbilityBookScreen extends Screen {
             AbilityConfigs.resourceCost(gated, level).ifPresent(cost -> addResourceCostLines(lines, cost));
         }
         return lines;
+    }
+
+    private MutableComponent pinHint(ActiveAbility active) {
+        if (abilityData.isPinned(active)) {
+            return Component.translatable("gui.player_abilities.tooltip_unpin_hint");
+        }
+        if (abilityData.getPinned().size() >= AbilityData.MAX_PINNED_ABILITIES) {
+            return Component.translatable("gui.player_abilities.tooltip_pins_full", AbilityData.MAX_PINNED_ABILITIES);
+        }
+        return Component.translatable("gui.player_abilities.tooltip_pin_hint");
     }
 
     private static void addResourceCostLines(List<FormattedCharSequence> lines, AbilityResourceCost cost) {
@@ -288,6 +304,9 @@ public final class AbilityBookScreen extends Screen {
         Row.Entry entry = (Row.Entry) row;
         int rowRight = rowX + PANEL_WIDTH - PANEL_PADDING * 2;
         AbilityIcons.render(guiGraphics, font, entry.ability(), rowX, rowY, ICON_SIZE);
+        if (entry.ability() instanceof ActiveAbility active && abilityData.isPinned(active)) {
+            guiGraphics.fill(rowX - PIN_MARKER_WIDTH - 2, rowY, rowX - 2, rowY + ICON_SIZE, PIN_MARKER_COLOR);
+        }
         int textX = rowX + ICON_SIZE + 6;
         guiGraphics.drawString(font, AbilityIcons.nameWithLevel(entry.ability(), entry.level()), textX, rowY + 4, TEXT_PRIMARY);
         if (entry.ability() instanceof GatedAbility gated) {
@@ -360,6 +379,11 @@ public final class AbilityBookScreen extends Screen {
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0 && lastTooltipEntry != null && lastTooltipEntry.ability() instanceof PassiveAbility passive) {
             AbilityClientAPI.togglePassive(passive);
+            return true;
+        }
+        if (button == 0 && lastTooltipEntry != null && lastTooltipEntry.ability() instanceof ActiveAbility active) {
+            AbilityClientAPI.togglePinned(active);
+            lastTooltipLines = buildTooltip(lastTooltipEntry);
             return true;
         }
         if (button == 0 && mouseY >= tabTop && mouseY <= tabTop + TAB_HEIGHT) {

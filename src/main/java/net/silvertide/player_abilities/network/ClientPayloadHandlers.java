@@ -13,6 +13,7 @@ import net.silvertide.player_abilities.data.ActiveEffect;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -38,7 +39,11 @@ public final class ClientPayloadHandlers {
         ActiveAbility selected = payload.selectedId()
                 .flatMap(AbilityRegistry::getActive)
                 .orElse(null);
-        targetPlayer.getData(AbilityAttachments.ABILITY_DATA).replaceSyncedState(grantedLevels, disabledPassives, selected);
+        List<ActiveAbility> pinned = payload.pinnedIds().stream()
+                .flatMap(abilityId -> AbilityRegistry.getActive(abilityId).stream())
+                .toList();
+        targetPlayer.getData(AbilityAttachments.ABILITY_DATA)
+                .replaceSyncedState(grantedLevels, disabledPassives, selected, pinned);
     }
 
     public static void handleSyncCooldown(SyncCooldownPayload payload, IPayloadContext context) {

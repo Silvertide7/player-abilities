@@ -5,9 +5,11 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.registries.RegisterEvent;
 import net.silvertide.player_abilities.PlayerAbilities;
+import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
+import net.silvertide.player_abilities.api.AbilityUseType;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
 public final class DevAbilities {
@@ -45,6 +47,43 @@ public final class DevAbilities {
                     new TempoLeapAbility(tempo));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor_release"),
                     new FervorReleaseAbility(fervor));
+            registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
+            registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
+            registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);
+            registerWheelTest(helper, "evasion", "rogue", AbilityUseType.INSTANT, 0, 400);
+            registerWheelTest(helper, "poison_blade", "rogue", AbilityUseType.CHARGED, 40, 160);
+            registerWheelTest(helper, "pickpocket", "rogue", AbilityUseType.INSTANT, 0, 100);
+            registerWheelTest(helper, "vanish", "rogue", AbilityUseType.CHANNELED, 100, 600);
+            registerWheelTest(helper, "reap", "harvest", AbilityUseType.INSTANT, 0, 40);
+            registerWheelTest(helper, "replant", "harvest", AbilityUseType.INSTANT, 0, 0);
+            registerWheelTest(helper, "green_thumb", "harvest", AbilityUseType.CHANNELED, 80, 240);
+            registerWheelTest(helper, "scythe_sweep", "harvest", AbilityUseType.CHARGED, 20, 120);
+            registerWheelTest(helper, "bountiful", "harvest", AbilityUseType.INSTANT, 0, 1200);
+            registerWheelTest(helper, "vein_sense", "mining", AbilityUseType.INSTANT, 0, 200);
+            registerWheelTest(helper, "tunnel", "mining", AbilityUseType.CHANNELED, 60, 300);
+            registerWheelTest(helper, "ore_magnet", "mining", AbilityUseType.INSTANT, 0, 160);
+            registerWheelTest(helper, "blast", "mining", AbilityUseType.CHARGED, 50, 400);
+            registerWheelTest(helper, "brew_haste", "alchemy", AbilityUseType.CHARGED, 60, 200);
+            registerWheelTest(helper, "transmute", "alchemy", AbilityUseType.INSTANT, 0, 800);
+            registerWheelTest(helper, "distill", "alchemy", AbilityUseType.CHANNELED, 120, 300);
+            registerWheelTest(helper, "volatile_flask", "alchemy", AbilityUseType.INSTANT, 0, 80);
+            registerWheelTest(helper, "cleave", "combat", AbilityUseType.INSTANT, 0, 60);
+            registerWheelTest(helper, "shield_bash", "combat", AbilityUseType.INSTANT, 0, 100);
+            registerWheelTest(helper, "battle_cry", "combat", AbilityUseType.CHARGED, 30, 600);
+            registerWheelTest(helper, "whirlwind", "combat", AbilityUseType.CHANNELED, 80, 400);
+            registerWheelTest(helper, "execute", "combat", AbilityUseType.INSTANT, 0, 300);
+            registerWheelTest(helper, "rally", "combat", AbilityUseType.INSTANT, 0, 900);
+            registerWheelTest(helper, "charge", "combat", AbilityUseType.CHARGED, 25, 160);
+            registerWheelTest(helper, "taunt", "combat", AbilityUseType.INSTANT, 0, 200);
+            registerWheelTest(helper, "parry", "combat", AbilityUseType.INSTANT, 0, 40);
+            registerWheelTest(helper, "second_wind", "combat", AbilityUseType.CHANNELED, 60, 1200);
+            registerWheelTest(helper, "sunder", "combat", AbilityUseType.INSTANT, 0, 240);
         });
+    }
+
+    private static void registerWheelTest(RegisterEvent.RegisterHelper<Ability> helper, String name, String category,
+                                          AbilityUseType useType, int useTicks, int cooldownTicks) {
+        helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "test_" + name),
+                new WheelTestAbility(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, category), useType, useTicks, cooldownTicks));
     }
 }

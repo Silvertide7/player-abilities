@@ -16,10 +16,13 @@ import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
 import org.joml.Matrix4f;
+import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 
 public final class AbilityWheelScreen extends Screen {
@@ -43,21 +46,62 @@ public final class AbilityWheelScreen extends Screen {
     private static final float PAGE_ARROW_HITBOX_HALF = 11.0f;
     private static final float[] PAGE_ARROW_COLOR = {0.63f, 0.66f, 0.69f, 0.85f};
     private static final float[] PAGE_ARROW_HOVERED_COLOR = {0.18f, 0.72f, 0.63f, 1.0f};
+    private static final int PIN_MARKER_COLOR = 0xE050C8B4;
+    private static final int PIN_POSITION_NUMBER_COLOR = 0xFFFFFF;
+    private static final float PIN_POSITION_NUMBER_SCALE = 0.7f;
+    private static final int HINT_COLOR = 0xA0A0B0;
+    private static final int HINT_OFFSET_BELOW_WHEEL = 8;
+    private static final Component PIN_CONTROLS_HINT = Component.translatable("gui.player_abilities.wheel_pin_hint",
+            AbilityData.MAX_PINNED_ABILITIES);
+    private static final float TEXT_ABOVE_ICONS_Z = 200.0f;
+    private static final int TAB_HEIGHT = 14;
+    private static final int TAB_PADDING = 5;
+    private static final int TAB_GAP = 2;
+    private static final int TAB_STRIP_SCREEN_MARGIN = 6;
+    private static final int TAB_STRIP_OFFSET_ABOVE_WHEEL = 38;
+    private static final int TAB_SELECTED_BG = 0xC02EB8A0;
+    private static final int TAB_UNSELECTED_BG = 0x99101018;
+    private static final int TAB_TEXT_SELECTED = 0xFFFFFF;
+    private static final int TAB_TEXT_UNSELECTED = 0xA0A0B0;
+    private static final Component PINNED_LABEL = Component.translatable("gui.player_abilities.wheel_pinned");
 
-    private static int pageIndex;
+    private static int pageIndexWhenNothingPinned;
 
     private record WheelPage(String label, List<ActiveAbility> abilities) {
     }
 
+    private final LocalPlayer wheelOwner;
     private final List<WheelPage> pages = new ArrayList<>();
-    private String pageIndicator = "";
+    private int[] tabLeftEdges = new int[0];
+    private int[] tabWidths = new int[0];
+    private boolean hasPinnedPage;
+    private int pageIndex;
     private int hoveredIndex = -1;
+    private boolean cursorInsideWheelRing;
+    private final Set<Integer> heldPinPositionKeys = new HashSet<>();
+    private List<ActiveAbility> pinsPagesWereBuiltFrom = List.of();
+    private List<ActiveAbility> grantsPagesWereBuiltFrom = List.of();
     private int ticksOpen;
     private int lastScrollPageTick = -SCROLL_PAGE_COOLDOWN_TICKS;
 
     public AbilityWheelScreen(LocalPlayer player) {
         super(Component.empty());
-        List<ActiveAbility> grantedActives = player.getData(AbilityAttachments.ABILITY_DATA).getGrantedActives();
+        this.wheelOwner = player;
+        buildPages();
+        pageIndex = hasPinnedPage || pages.isEmpty() ? 0 : Mth.clamp(pageIndexWhenNothingPinned, 0, pages.size() - 1);
+    }
+
+    private void buildPages() {
+        pages.clear();
+        AbilityData abilityData = wheelOwner.getData(AbilityAttachments.ABILITY_DATA);
+        List<ActiveAbility> pinned = abilityData.getPinned();
+        pinsPagesWereBuiltFrom = pinned;
+        hasPinnedPage = !pinned.isEmpty();
+        if (hasPinnedPage) {
+            pages.add(new WheelPage(PINNED_LABEL.getString(), pinned));
+        }
+        List<ActiveAbility> grantedActives = abilityData.getGrantedActives();
+        grantsPagesWereBuiltFrom = grantedActives;
         if (AbilityClientConfig.WHEEL_GROUP_BY_CATEGORY.get()) {
             Map<ResourceLocation, List<ActiveAbility>> byCategory = new TreeMap<>();
             for (ActiveAbility ability : grantedActives) {
@@ -67,15 +111,120 @@ public final class AbilityWheelScreen extends Screen {
         } else {
             addChunkedPages("", grantedActives);
         }
-        pageIndex = pages.isEmpty() ? 0 : Mth.clamp(pageIndex, 0, pages.size() - 1);
-        updatePageIndicator();
     }
 
     private void addChunkedPages(String label, List<ActiveAbility> abilities) {
         for (int fromIndex = 0; fromIndex < abilities.size(); fromIndex += ABILITIES_PER_PAGE) {
-            pages.add(new WheelPage(label,
+            int chunkNumber = fromIndex / ABILITIES_PER_PAGE + 1;
+            String chunkLabel = label.isEmpty() ? String.valueOf(chunkNumber)
+                    : chunkNumber == 1 ? label : label + " " + chunkNumber;
+            pages.add(new WheelPage(chunkLabel,
                     List.copyOf(abilities.subList(fromIndex, Math.min(fromIndex + ABILITIES_PER_PAGE, abilities.size())))));
         }
+    }
+
+    @Override
+    protected void init() {
+        layoutTabs();
+    }
+
+    private void layoutTabs() {
+        tabLeftEdges = new int[pages.size()];
+        tabWidths = new int[pages.size()];
+        int stripWidth = 0;
+        for (int page = 0; page < pages.size(); page++) {
+            tabWidths[page] = font.width(pages.get(page).label()) + TAB_PADDING * 2;
+            tabLeftEdges[page] = stripWidth;
+            stripWidth += tabWidths[page] + TAB_GAP;
+        }
+        if (pages.isEmpty()) {
+            return;
+        }
+        stripWidth -= TAB_GAP;
+        int stripLeft = (width - stripWidth) / 2;
+        if (stripWidth > width - TAB_STRIP_SCREEN_MARGIN * 2) {
+            int currentTabCenter = tabLeftEdges[pageIndex] + tabWidths[pageIndex] / 2;
+            stripLeft = Mth.clamp(width / 2 - currentTabCenter,
+                    width - TAB_STRIP_SCREEN_MARGIN - stripWidth, TAB_STRIP_SCREEN_MARGIN);
+        }
+        for (int page = 0; page < pages.size(); page++) {
+            tabLeftEdges[page] += stripLeft;
+        }
+    }
+
+    private int tabTop() {
+        return (int) (height / 2.0f - OUTER_RADIUS) - TAB_STRIP_OFFSET_ABOVE_WHEEL;
+    }
+
+    private int tabIndexAt(double mouseX, double mouseY) {
+        if (mouseY < tabTop() || mouseY > tabTop() + TAB_HEIGHT) {
+            return -1;
+        }
+        for (int page = 0; page < tabLeftEdges.length; page++) {
+            if (mouseX >= tabLeftEdges[page] && mouseX <= tabLeftEdges[page] + tabWidths[page]) {
+                return page;
+            }
+        }
+        return -1;
+    }
+
+    private void drawTabs(GuiGraphics guiGraphics) {
+        if (pages.size() < 2) {
+            return;
+        }
+        int top = tabTop();
+        for (int page = 0; page < pages.size(); page++) {
+            boolean current = page == pageIndex;
+            guiGraphics.fill(tabLeftEdges[page], top, tabLeftEdges[page] + tabWidths[page], top + TAB_HEIGHT,
+                    current ? TAB_SELECTED_BG : TAB_UNSELECTED_BG);
+            guiGraphics.drawCenteredString(font, pages.get(page).label(),
+                    tabLeftEdges[page] + tabWidths[page] / 2, top + (TAB_HEIGHT - font.lineHeight) / 2 + 1,
+                    current ? TAB_TEXT_SELECTED : TAB_TEXT_UNSELECTED);
+        }
+    }
+
+    private void showPage(int newPageIndex) {
+        pageIndex = newPageIndex;
+        if (!hasPinnedPage) {
+            pageIndexWhenNothingPinned = pageIndex;
+        }
+        hoveredIndex = -1;
+        layoutTabs();
+    }
+
+    private boolean isShowingPinnedPage() {
+        return hasPinnedPage && pageIndex == 0;
+    }
+
+    private void rebuildPagesIfSyncedAbilitiesChanged() {
+        AbilityData abilityData = wheelOwner.getData(AbilityAttachments.ABILITY_DATA);
+        if (!abilityData.getPinned().equals(pinsPagesWereBuiltFrom)
+                || !abilityData.getGrantedActives().equals(grantsPagesWereBuiltFrom)) {
+            changePinsAndRebuildPages(() -> {
+            });
+        }
+    }
+
+    private static boolean isInsideWheelRing(float deltaX, float deltaY) {
+        return deltaX * deltaX + deltaY * deltaY <= OUTER_RADIUS * OUTER_RADIUS;
+    }
+
+    private static int pinPositionForKey(int keyCode) {
+        if (keyCode >= GLFW.GLFW_KEY_1 && keyCode < GLFW.GLFW_KEY_1 + AbilityData.MAX_PINNED_ABILITIES) {
+            return keyCode - GLFW.GLFW_KEY_1;
+        }
+        if (keyCode >= GLFW.GLFW_KEY_KP_1 && keyCode < GLFW.GLFW_KEY_KP_1 + AbilityData.MAX_PINNED_ABILITIES) {
+            return keyCode - GLFW.GLFW_KEY_KP_1;
+        }
+        return -1;
+    }
+
+    private void changePinsAndRebuildPages(Runnable pinChange) {
+        boolean hadPinnedPage = hasPinnedPage;
+        pinChange.run();
+        buildPages();
+        int pinnedPageShift = (hasPinnedPage ? 1 : 0) - (hadPinnedPage ? 1 : 0);
+        showPage(Mth.clamp(pageIndex + pinnedPageShift, 0, Math.max(0, pages.size() - 1)));
     }
 
     private int pageCount() {
@@ -86,17 +235,6 @@ public final class AbilityWheelScreen extends Screen {
         return pages.isEmpty() ? List.of() : pages.get(pageIndex).abilities();
     }
 
-    private void updatePageIndicator() {
-        if (pages.isEmpty()) {
-            pageIndicator = "";
-            return;
-        }
-        String label = pages.get(pageIndex).label();
-        String position = pages.size() > 1 ? (pageIndex + 1) + "/" + pages.size() : "";
-        pageIndicator = label.isEmpty() ? position
-                : position.isEmpty() ? label : label + " " + position;
-    }
-
     @Override
     public boolean isPauseScreen() {
         return false;
@@ -105,6 +243,7 @@ public final class AbilityWheelScreen extends Screen {
     @Override
     public void tick() {
         ticksOpen++;
+        rebuildPagesIfSyncedAbilitiesChanged();
     }
 
     @Override
@@ -127,8 +266,9 @@ public final class AbilityWheelScreen extends Screen {
         List<ActiveAbility> pageAbilities = currentPage();
         boolean multiplePages = pageCount() > 1;
         int hoveredArrow = multiplePages ? hoveredArrowDirection(mouseX, mouseY, centerX, centerY) : 0;
-        hoveredIndex = hoveredArrow != 0 ? -1
+        hoveredIndex = hoveredArrow != 0 || (multiplePages && tabIndexAt(mouseX, mouseY) >= 0) ? -1
                 : computeHoveredIndex(pageAbilities.size(), mouseX - centerX, mouseY - centerY);
+        cursorInsideWheelRing = isInsideWheelRing(mouseX - centerX, mouseY - centerY);
         ActiveAbility selected = abilityData.getSelected().orElse(null);
         VertexConsumer buffer = guiGraphics.bufferSource().getBuffer(RenderType.gui());
         Matrix4f pose = guiGraphics.pose().last().pose();
@@ -139,6 +279,7 @@ public final class AbilityWheelScreen extends Screen {
             drawPageArrow(buffer, pose, centerX + OUTER_RADIUS + PAGE_ARROW_MARGIN, centerY, true, hoveredArrow > 0);
         }
         guiGraphics.bufferSource().endBatch(RenderType.gui());
+        drawTabs(guiGraphics);
         drawSectorContents(guiGraphics, minecraft, centerX, centerY, pageAbilities, abilityData);
         drawHubContents(guiGraphics, minecraft, centerX, centerY, selected);
         if (hoveredIndex >= 0 && hoveredIndex < pageAbilities.size()) {
@@ -146,10 +287,10 @@ public final class AbilityWheelScreen extends Screen {
             guiGraphics.drawCenteredString(minecraft.font,
                     AbilityIcons.nameWithLevel(hovered, abilityData.getEffectiveLevel(hovered)),
                     (int) centerX, (int) (centerY - OUTER_RADIUS - 16), 0xFFFFFF);
-        }
-        if (!pageIndicator.isEmpty()) {
-            guiGraphics.drawCenteredString(minecraft.font, pageIndicator,
-                    (int) centerX, (int) (centerY + OUTER_RADIUS + 8), 0xA0A0B0);
+            if (cursorInsideWheelRing) {
+                guiGraphics.drawCenteredString(minecraft.font, PIN_CONTROLS_HINT,
+                        (int) centerX, (int) (centerY + OUTER_RADIUS + HINT_OFFSET_BELOW_WHEEL), HINT_COLOR);
+            }
         }
     }
 
@@ -246,7 +387,22 @@ public final class AbilityWheelScreen extends Screen {
             if (abilityData.isOnCooldown(ability) || abilityData.hasUnmetRequirements(ability)) {
                 guiGraphics.fill(contentX + 7, contentY - 11, contentX + 11, contentY - 7, COOLDOWN_MARKER_COLOR);
             }
+            if (isShowingPinnedPage()) {
+                drawPinPositionNumber(guiGraphics, minecraft, sector, contentX, contentY);
+            } else if (abilityData.isPinned(ability)) {
+                guiGraphics.fill(contentX - 11, contentY - 11, contentX - 7, contentY - 7, PIN_MARKER_COLOR);
+            }
         }
+    }
+
+    private void drawPinPositionNumber(GuiGraphics guiGraphics, Minecraft minecraft, int pinPosition, int contentX, int contentY) {
+        String positionNumber = String.valueOf(pinPosition + 1);
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(contentX + 9, contentY + 9, TEXT_ABOVE_ICONS_Z);
+        guiGraphics.pose().scale(PIN_POSITION_NUMBER_SCALE, PIN_POSITION_NUMBER_SCALE, 1.0f);
+        guiGraphics.drawString(minecraft.font, positionNumber, -minecraft.font.width(positionNumber), -minecraft.font.lineHeight,
+                PIN_POSITION_NUMBER_COLOR);
+        guiGraphics.pose().popPose();
     }
 
     private void drawHubContents(GuiGraphics guiGraphics, Minecraft minecraft, float centerX, float centerY,
@@ -258,9 +414,7 @@ public final class AbilityWheelScreen extends Screen {
     }
 
     private void changePage(int delta) {
-        pageIndex = Math.floorMod(pageIndex + delta, pageCount());
-        hoveredIndex = -1;
-        updatePageIndicator();
+        showPage(Math.floorMod(pageIndex + delta, pageCount()));
     }
 
     private int hoveredArrowDirection(double mouseX, double mouseY, float centerX, float centerY) {
@@ -307,10 +461,22 @@ public final class AbilityWheelScreen extends Screen {
                 return true;
             }
         }
+        if (button == 0 && pageCount() > 1) {
+            int clickedTab = tabIndexAt(mouseX, mouseY);
+            if (clickedTab >= 0) {
+                showPage(clickedTab);
+                return true;
+            }
+        }
+        List<ActiveAbility> pageAbilities = currentPage();
+        float deltaX = (float) (mouseX - width / 2.0);
+        float deltaY = (float) (mouseY - height / 2.0);
+        hoveredIndex = computeHoveredIndex(pageAbilities.size(), deltaX, deltaY);
         if (button == 0) {
-            hoveredIndex = computeHoveredIndex(currentPage().size(),
-                    (float) (mouseX - width / 2.0), (float) (mouseY - height / 2.0));
             selectHoveredAndClose();
+        } else if (button == 1 && isInsideWheelRing(deltaX, deltaY) && hoveredIndex >= 0 && hoveredIndex < pageAbilities.size()) {
+            ActiveAbility clicked = pageAbilities.get(hoveredIndex);
+            changePinsAndRebuildPages(() -> AbilityClientAPI.togglePinned(clicked));
         } else if (button == 1) {
             onClose();
         }
@@ -327,7 +493,23 @@ public final class AbilityWheelScreen extends Screen {
     }
 
     @Override
+    public boolean keyPressed(int keyCode, int scanCode, int modifiers) {
+        int pinPosition = pinPositionForKey(keyCode);
+        if (pinPosition < 0) {
+            return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        boolean autoRepeatOfHeldKey = !heldPinPositionKeys.add(keyCode);
+        List<ActiveAbility> pageAbilities = currentPage();
+        if (!autoRepeatOfHeldKey && cursorInsideWheelRing && hoveredIndex >= 0 && hoveredIndex < pageAbilities.size()) {
+            ActiveAbility hovered = pageAbilities.get(hoveredIndex);
+            changePinsAndRebuildPages(() -> AbilityClientAPI.movePin(hovered, pinPosition));
+        }
+        return true;
+    }
+
+    @Override
     public boolean keyReleased(int keyCode, int scanCode, int modifiers) {
+        heldPinPositionKeys.remove(keyCode);
         if (AbilityKeyMappings.WHEEL.matches(keyCode, scanCode) && ticksOpen >= MIN_TICKS_BEFORE_RELEASE_SELECTS) {
             selectHoveredAndClose();
             return true;
