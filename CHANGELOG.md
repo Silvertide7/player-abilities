@@ -1,4 +1,3 @@
-1.2.1
+1.2.2
 ---
-- Add AbilityAPI.getResourceMaxValue, which returns a resource's max for a player at their current level with any datapack override applied, or 0 if they cannot hold it.
-- Fix ability levels staying out of date on the client after a datapack reload raised an ability's max_level.
+- Charged and channeled abilities now re-check canUse every tick of the use and are interrupted, with the ability's use-failure message, as soon as it stops passing. Previously canUse was only checked when the use started.

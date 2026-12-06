@@ -173,9 +173,7 @@ public final class AbilityAPI {
             return false;
         }
         if (!ability.canUse(player, level)) {
-            Component failureMessage = ability.getUseFailureMessage(player, level);
-            player.displayClientMessage(failureMessage != null ? failureMessage
-                    : Component.translatable("message.player_abilities.cannot_use", abilityName), true);
+            showUseFailureMessage(player, ability, level);
             return false;
         }
         if (NeoForge.EVENT_BUS.post(new AbilityPerformEvent(player, ability, level)).isCanceled()) {
@@ -241,18 +239,49 @@ public final class AbilityAPI {
             cancelUse(player);
             return;
         }
+        boolean canContinueUse = canContinueUse(player, ability, use.getLevel());
+        if (isNoLongerInProgress(abilityData, use)) {
+            return;
+        }
+        if (!canContinueUse) {
+            cancelUse(player);
+            return;
+        }
         abilityData.incrementUseElapsed();
         try {
             ability.onUseTick(player, use.getLevel(), use.getElapsedTicks(), use.getTotalTicks());
         } catch (RuntimeException exception) {
             PlayerAbilities.LOGGER.error("Ability {} threw in onUseTick; skipping it", ability.getId(), exception);
         }
-        if (abilityData.getActiveUse().filter(current -> current == use && !current.isCompleting()).isEmpty()) {
+        if (isNoLongerInProgress(abilityData, use)) {
             return;
         }
         if (use.getElapsedTicks() >= use.getTotalTicks()) {
             finishUse(player);
         }
+    }
+
+    private static boolean isNoLongerInProgress(AbilityData abilityData, ActiveUse use) {
+        return abilityData.getActiveUse().filter(current -> current == use && !current.isCompleting()).isEmpty();
+    }
+
+    private static boolean canContinueUse(ServerPlayer player, ActiveAbility ability, int level) {
+        try {
+            if (ability.canUse(player, level)) {
+                return true;
+            }
+            showUseFailureMessage(player, ability, level);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in canUse; cancelling its use", ability.getId(), exception);
+        }
+        return false;
+    }
+
+    private static void showUseFailureMessage(ServerPlayer player, ActiveAbility ability, int level) {
+        Component failureMessage = ability.getUseFailureMessage(player, level);
+        player.displayClientMessage(failureMessage != null ? failureMessage
+                : Component.translatable("message.player_abilities.cannot_use",
+                Component.translatable(ability.getDescriptionId())), true);
     }
 
     public static void finishUse(ServerPlayer player) {
