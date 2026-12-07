@@ -72,7 +72,13 @@ public final class AbilityResources {
     public static void reclampAllToCurrentConfig(ServerPlayer player) {
         AbilityData abilityData = getData(player);
         for (Ability ability : heldAbilities(abilityData)) {
-            reclampToLevel(player, abilityData, ability, holderLevel(abilityData, ability));
+            int level = holderLevel(abilityData, ability);
+            reclampToLevel(player, abilityData, ability, level);
+            AbilityResourceState state = abilityData.getResourceState(ability);
+            Optional<AbilityResource> resource = configuredResource(ability, level);
+            if (state != null && resource.isPresent()) {
+                ResourceAttributeModifiers.refresh(player, ability, state, level, state.getValue(), resource.get().maxValue());
+            }
         }
     }
 
@@ -132,6 +138,7 @@ public final class AbilityResources {
         }
         abilityData.removeResource(ability);
         AbilitySync.syncResourceCleared(player, ability);
+        ResourceAttributeModifiers.removeAll(player, state);
         notifyChanged(player, ability, state.getLevel(), state.getValue(), 0);
     }
 
@@ -151,6 +158,7 @@ public final class AbilityResources {
         }
         AbilitySync.syncResource(player, ability, state);
         if (newValue != oldValue || levelChanged) {
+            ResourceAttributeModifiers.refresh(player, ability, state, level, newValue, resource.maxValue());
             notifyChanged(player, ability, level, oldValue, newValue);
         }
     }

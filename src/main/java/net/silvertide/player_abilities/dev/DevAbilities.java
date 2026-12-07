@@ -47,6 +47,8 @@ public final class DevAbilities {
                     new TempoLeapAbility(tempo));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor_release"),
                     new FervorReleaseAbility(fervor));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "momentum"),
+                    new MomentumAbility());
             registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
             registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
             registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);

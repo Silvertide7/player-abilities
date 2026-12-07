@@ -2,11 +2,17 @@ package net.silvertide.player_abilities.config;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attribute;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.DefaultAttributes;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.event.AddReloadListenerEvent;
@@ -22,6 +28,7 @@ import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 import net.silvertide.player_abilities.api.PassiveAbility;
+import net.silvertide.player_abilities.api.ResourceAttributeGrant;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.network.SyncAbilityConfigsPayload;
@@ -53,15 +60,18 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         super(new Gson(), DATAPACK_DIRECTORY);
     }
 
+    private static final String RESOURCE_CONFIG_KEY = "resource";
+    private static final String RESOURCE_COST_CONFIG_KEY = "resource_cost";
+    private static final String RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY = "resource_attribute_grants";
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "kill_requirement", "damage_taken_requirement", "use_ticks",
             "effect_duration_ticks", "max_level", "category", "pmmo_use_requirement", "pmmo_grants",
-            "puffish_grants", "attribute_grants", "effect_grants", "resource", "resource_cost");
-    private static final String RESOURCE_CONFIG_KEY = "resource";
-    private static final String RESOURCE_COST_CONFIG_KEY = "resource_cost";
+            "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
+            RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
             RESOURCE_CONFIG_KEY, Set.of("max_value", "hold_ticks", "decay_interval_ticks"),
-            RESOURCE_COST_CONFIG_KEY, Set.of("required", "consumed"));
+            RESOURCE_COST_CONFIG_KEY, Set.of("required", "consumed"),
+            RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY, Set.of("attribute", "operation", "threshold", "amount", "amount_at_max"));
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> rawEntries, ResourceManager resourceManager, ProfilerFiller profiler) {
@@ -77,16 +87,13 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                         .filter(key -> !KNOWN_CONFIG_KEYS.contains(key))
                         .forEach(key -> PlayerAbilities.LOGGER.warn(
                                 "player_abilities config for {} has unknown key '{}' (typo?)", abilityId, key));
-                KNOWN_NESTED_CONFIG_KEYS.forEach((nestedKey, knownKeys) -> {
-                    JsonElement nestedJson = json.getAsJsonObject().get(nestedKey);
-                    if (nestedJson != null && nestedJson.isJsonObject()) {
-                        nestedJson.getAsJsonObject().keySet().stream()
-                                .filter(key -> !knownKeys.contains(key))
-                                .forEach(key -> PlayerAbilities.LOGGER.warn(
-                                        "player_abilities config for {} has unknown {} key '{}' (typo?)",
-                                        abilityId, nestedKey, key));
-                    }
-                });
+                KNOWN_NESTED_CONFIG_KEYS.forEach((nestedKey, knownKeys) ->
+                        nestedObjects(json.getAsJsonObject().get(nestedKey)).forEach(nestedJson ->
+                                nestedJson.keySet().stream()
+                                        .filter(key -> !knownKeys.contains(key))
+                                        .forEach(key -> PlayerAbilities.LOGGER.warn(
+                                                "player_abilities config for {} has unknown {} key '{}' (typo?)",
+                                                abilityId, nestedKey, key))));
             }
             AbilityConfig.CODEC.parse(JsonOps.INSTANCE, json)
                     .resultOrPartial(error -> PlayerAbilities.LOGGER.warn(
@@ -111,6 +118,52 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         lastServerDisabled = nowDisabled;
         configs = Map.copyOf(parsed);
         generation++;
+        warnUnusableResourceAttributeGrants();
+    }
+
+    private static void warnUnusableResourceAttributeGrants() {
+        AttributeSupplier playerAttributes = DefaultAttributes.getSupplier(EntityType.PLAYER);
+        for (Ability ability : AbilityRegistry.ABILITIES) {
+            Set<Holder<Attribute>> warnedMissingAttributes = new HashSet<>();
+            for (int level = AbilityAPI.MIN_LEVEL; level <= maxLevel(ability); level++) {
+                Optional<AbilityResource> resource = resource(ability, level);
+                for (ResourceAttributeGrant grant : resourceAttributeGrants(ability, level)) {
+                    if (!playerAttributes.hasAttribute(grant.attribute()) && warnedMissingAttributes.add(grant.attribute())) {
+                        PlayerAbilities.LOGGER.warn("Ability {} grants attribute {} from its resource, but players do not have that attribute",
+                                ability.getId(), grant.attribute().getRegisteredName());
+                    }
+                    if (resource.isPresent() && grant.threshold().flatValue() > resource.get().maxValue()) {
+                        PlayerAbilities.LOGGER.warn("Ability {} at level {} grants {} from {} resource points, above its max of {}, so it never applies",
+                                ability.getId(), level, grant.attribute().getRegisteredName(),
+                                grant.threshold().flatValue(), resource.get().maxValue());
+                    }
+                }
+            }
+        }
+    }
+
+    private static List<ResourceAttributeGrant> declaredResourceAttributeGrants(Ability ability, int level) {
+        try {
+            return ability.getResourceAttributeGrants(level);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getResourceAttributeGrants; treating it as having none",
+                    ability.getId(), exception);
+            return List.of();
+        }
+    }
+
+    private static List<JsonObject> nestedObjects(@Nullable JsonElement nestedJson) {
+        if (nestedJson == null) {
+            return List.of();
+        }
+        if (nestedJson.isJsonObject()) {
+            return List.of(nestedJson.getAsJsonObject());
+        }
+        if (nestedJson.isJsonArray()) {
+            return nestedJson.getAsJsonArray().asList().stream()
+                    .filter(JsonElement::isJsonObject).map(JsonElement::getAsJsonObject).toList();
+        }
+        return List.of();
     }
 
     private static void warnInapplicableKeys(Ability ability, AbilityConfig config) {
@@ -130,6 +183,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         if (!declaresResourceAtAnyLevel(ability)) {
             warnInapplicable(ability, config.resource(), RESOURCE_CONFIG_KEY);
+            warnInapplicable(ability, config.resourceAttributeGrants(), RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
         }
         if (!(ability instanceof GatedAbility gated) || resourceCostHoldersAtAnyLevel(gated).isEmpty()) {
             warnInapplicable(ability, config.resourceCost(), RESOURCE_COST_CONFIG_KEY);
@@ -298,6 +352,13 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         return config != null && config.attributeGrants().isPresent()
                 ? config.attributeGrants().get().stream().map(grantConfig -> grantConfig.resolve(level)).toList()
                 : ability.getAttributeGrants(level);
+    }
+
+    public static List<ResourceAttributeGrant> resourceAttributeGrants(Ability ability, int level) {
+        AbilityConfig config = configs.get(ability);
+        return config != null && config.resourceAttributeGrants().isPresent()
+                ? config.resourceAttributeGrants().get().stream().map(grantConfig -> grantConfig.resolve(level)).toList()
+                : declaredResourceAttributeGrants(ability, level);
     }
 
     public static List<EffectGrant> effectGrants(GatedAbility ability, int level) {

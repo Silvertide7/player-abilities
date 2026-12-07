@@ -1,16 +1,18 @@
 package net.silvertide.player_abilities.api;
 
-import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
+import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.common.NeoForge;
 import net.silvertide.player_abilities.PlayerAbilities;
+import net.silvertide.player_abilities.attribute.AbilityAttributeModifiers;
 import net.silvertide.player_abilities.api.event.AbilityInterruptedEvent;
 import net.silvertide.player_abilities.api.event.AbilityGrantedEvent;
 import net.silvertide.player_abilities.api.event.AbilityPerformEvent;
@@ -38,6 +40,7 @@ import java.util.function.Consumer;
 
 public final class AbilityAPI {
     public static final int MIN_LEVEL = 1;
+    private static final String PASSIVE_MODIFIER_KIND = "passive";
     private static final double STATIONARY_USE_MAX_DRIFT_SQ = 0.25;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
 
@@ -661,54 +664,38 @@ public final class AbilityAPI {
     }
 
     private static void applyAttributeGrants(ServerPlayer player, PassiveAbility passive, int level) {
-        for (AttributeGrant attributeGrant : AbilityConfigs.attributeGrants(passive, level)) {
-            if (attributeGrant.attribute().unwrapKey().isEmpty()) {
-                PlayerAbilities.LOGGER.warn("Passive {} declares a grant for an unregistered attribute holder; skipping it",
-                        passive.getId());
-                continue;
-            }
-            AttributeInstance attributeInstance = player.getAttribute(attributeGrant.attribute());
-            if (attributeInstance == null) {
-                PlayerAbilities.LOGGER.warn("Passive {} declares a grant for attribute {} that players do not have",
-                        passive.getId(), attributeGrant.attribute().getRegisteredName());
-            } else {
+        for (AttributeGrant attributeGrant : attributeGrantsOrEmpty(passive, level)) {
+            AttributeInstance attributeInstance = attributeInstanceOrWarn(player, passive, attributeGrant.attribute());
+            if (attributeInstance != null) {
                 attributeInstance.addOrReplacePermanentModifier(new AttributeModifier(
-                        attributeModifierId(passive, attributeGrant), attributeGrant.amount(), attributeGrant.operation()));
+                        AbilityAttributeModifiers.modifierId(passive, PASSIVE_MODIFIER_KIND, attributeGrant.attribute(), attributeGrant.operation()),
+                        attributeGrant.amount(), attributeGrant.operation()));
             }
+        }
+    }
+
+    @Nullable
+    private static AttributeInstance attributeInstanceOrWarn(ServerPlayer player, PassiveAbility passive,
+                                                             Holder<Attribute> attribute) {
+        AttributeInstance attributeInstance = attribute.unwrapKey().isPresent() ? player.getAttribute(attribute) : null;
+        if (attributeInstance == null) {
+            PlayerAbilities.LOGGER.warn("Passive {} declares a grant for attribute {} that is unregistered or that players do not have; skipping it",
+                    passive.getId(), attribute.getRegisteredName());
+        }
+        return attributeInstance;
+    }
+
+    private static List<AttributeGrant> attributeGrantsOrEmpty(PassiveAbility passive, int level) {
+        try {
+            return AbilityConfigs.attributeGrants(passive, level);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getAttributeGrants; skipping them", passive.getId(), exception);
+            return List.of();
         }
     }
 
     public static void removeAttributeGrants(ServerPlayer player, PassiveAbility passive) {
-        String modifierNamespace = passive.getId().getNamespace();
-        String modifierPathPrefix = "passive/" + passive.getId().getPath() + "/";
-        BuiltInRegistries.ATTRIBUTE.holders().forEach(attribute -> {
-            AttributeInstance attributeInstance = player.getAttribute(attribute);
-            if (attributeInstance == null) {
-                return;
-            }
-            for (AttributeModifier modifier : List.copyOf(attributeInstance.getModifiers())) {
-                if (modifier.id().getNamespace().equals(modifierNamespace)
-                        && isPassiveAttributeModifierPath(modifier.id().getPath(), modifierPathPrefix)) {
-                    attributeInstance.removeModifier(modifier.id());
-                }
-            }
-        });
-    }
-
-    private static boolean isPassiveAttributeModifierPath(String modifierPath, String modifierPathPrefix) {
-        if (!modifierPath.startsWith(modifierPathPrefix)) {
-            return false;
-        }
-        int operationSlash = modifierPath.indexOf('/', modifierPathPrefix.length());
-        return operationSlash >= 0 && modifierPath.indexOf('/', operationSlash + 1) < 0;
-    }
-
-    private static ResourceLocation attributeModifierId(PassiveAbility passive, AttributeGrant attributeGrant) {
-        ResourceLocation abilityId = passive.getId();
-        ResourceLocation attributeId = attributeGrant.attribute().unwrapKey().orElseThrow().location();
-        return ResourceLocation.fromNamespaceAndPath(abilityId.getNamespace(),
-                "passive/" + abilityId.getPath() + "/" + attributeId.getNamespace() + "." + attributeId.getPath()
-                        + "/" + attributeGrant.operation().getSerializedName());
+        AbilityAttributeModifiers.removeAll(player, passive, PASSIVE_MODIFIER_KIND);
     }
 
     private static void applyCompletionCooldown(ServerPlayer player, AbilityData abilityData, GatedAbility ability, int level) {

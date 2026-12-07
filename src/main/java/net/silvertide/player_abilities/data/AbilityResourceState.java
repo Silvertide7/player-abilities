@@ -1,7 +1,13 @@
 package net.silvertide.player_abilities.data;
 
+import net.minecraft.core.Holder;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
+
+import java.util.HashMap;
+import java.util.Map;
 
 public final class AbilityResourceState {
     private static final int FADE_TICKS = 4;
@@ -14,6 +20,7 @@ public final class AbilityResourceState {
     private int ticksSinceDecayStep;
     private int fadeTicks;
     private AbilityResourceColors colors;
+    private final Map<ResourceLocation, Holder<Attribute>> appliedAttributeModifiers = new HashMap<>();
 
     public int getValue() {
         return value;
@@ -41,6 +48,10 @@ public final class AbilityResourceState {
 
     public AbilityResourceColors getColors() {
         return colors;
+    }
+
+    public Map<ResourceLocation, Holder<Attribute>> getAppliedAttributeModifiers() {
+        return appliedAttributeModifiers;
     }
 
     public void store(int newValue, int newLevel, AbilityResource resource) {

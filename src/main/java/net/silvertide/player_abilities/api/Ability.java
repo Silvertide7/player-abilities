@@ -59,6 +59,10 @@ public abstract class Ability {
         return Optional.empty();
     }
 
+    public List<ResourceAttributeGrant> getResourceAttributeGrants(int level) {
+        return List.of();
+    }
+
     public void onResourceChanged(ServerPlayer player, int level, int oldValue, int newValue) {
     }
 
