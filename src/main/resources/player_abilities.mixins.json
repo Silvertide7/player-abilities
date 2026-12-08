@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "package": "net.silvertide.player_abilities.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": [
+    "MarkOutlineColorMixin",
+    "MarkOutlineGlowMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

@@ -16,6 +16,10 @@ public final class AbilityAttachments {
             "ability_data",
             () -> AttachmentType.builder(AbilityData::new).serialize(AbilityData.CODEC).copyOnDeath().build());
 
+    public static final Supplier<AttachmentType<MarkData>> MARK_DATA = ATTACHMENT_TYPES.register(
+            "mark_data",
+            () -> AttachmentType.builder(MarkData::new).build());
+
     private AbilityAttachments() {
     }
 

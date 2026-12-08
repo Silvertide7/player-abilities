@@ -20,6 +20,22 @@ Always-on abilities that work like tags on the player: if the player has the pas
 
 A third kind: fire automatically on a condition (e.g. drop below half health → heal), then go on an internal cooldown before they can fire again. Not yet designed — see the TODO in `claude_reference/backend_data_design.md`.
 
+### Marks
+
+Status effects that abilities place on any living entity (hunter's mark, marked for death), separate from abilities themselves. Several marks coexist on one target. Everything goes through `api/mark/MarkAPI`; a mark type subclasses `api/mark/Mark` and is registered in the `player_abilities:marks` registry (`MarkRegistry.MARKS`).
+
+- **Identity**: an instance is keyed by (mark, applier). `MarkScope.PER_APPLIER` (default) gives each applier their own instance; `SHARED` gives one per target.
+- **Applying**: `apply` creates at 1 stack or refreshes — it never shortens, weakens, or changes stacks. `applyStacks` adds stacks and refreshes. `addStacks` / `setStacks` only change an existing instance and do not refresh. Duration `MarkAPI.INFINITE_DURATION` (-1) never expires.
+- **Stacks**: `getMaxStacks`, optional consume when a stack gain hits the cap (`isConsumedAtMaxStacks`), optional decay (`getStackDecayIntervalTicks`: the duration is a hold, then one stack is lost per interval).
+- **Target limit**: `getMaxTargetsPerApplier` ends the applier's oldest target with `REMOVED`. Only enforced for `PER_APPLIER` marks that have an applier.
+- **Hooks on `Mark`**: `onApplied`, `onTick`, `onStacksChanged`, `modifyIncomingDamage`, `onDamageTaken`, `onDeath`, `onEnded(reason)`. End reasons: `EXPIRED`, `REMOVED`, `TARGET_DIED`, `CONSUMED`. Hooks may call back into `MarkAPI`, so engine code must re-read state after invoking one.
+- **Events**: `MarkApplyEvent` (cancellable), `MarkEndedEvent`.
+- **Storage**: the `mark_data` attachment is deliberately not serialized — marks are lost on logout, unload, and restart, and dropped silently (no `onEnded`) when the target leaves the level. Per-instance state is a plain `Object` via `MarkInstance.getData` / `setData`.
+- **Sync**: `network/MarkSync` sends a mark to its applier, and to every watcher only if its outline or particle visibility is `EVERYONE`.
+- **Visuals**: `client/MarkVisuals` (particles, stack pips when `showsStacks`) plus two client mixins in `mixin/` for the per-viewer coloured outline. The outline, particles, and pips all use `getColorRgb`; `getPriority` picks the outline when several marks are visible.
+
+Dev marks (`HuntersMark`, `MarkedForDeathMark`, `ExposedMark`) and `DevMarkGameTests` live in the dev package; run the tests with `./gradlew runGameTestServer`.
+
 ### Registration
 
 A registry so abilities can be declared and looked up by id — both built-in abilities and abilities added by other mods through the API. How players are *granted* abilities (commands, data attachments, compat mods below) is part of the design.

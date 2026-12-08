@@ -28,5 +28,6 @@ public final class AbilityNetworking {
         registrar.playToClient(SyncAbilityConfigsPayload.TYPE, SyncAbilityConfigsPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncAbilityConfigs);
         registrar.playToClient(AbilityReadyPayload.TYPE, AbilityReadyPayload.STREAM_CODEC, ClientPayloadHandlers::handleAbilityReady);
         registrar.playToClient(SyncResourcePayload.TYPE, SyncResourcePayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncResource);
+        registrar.playToClient(SyncMarksPayload.TYPE, SyncMarksPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncMarks);
     }
 }

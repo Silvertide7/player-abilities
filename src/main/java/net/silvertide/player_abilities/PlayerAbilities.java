@@ -9,6 +9,7 @@ import net.neoforged.fml.config.ModConfig;
 import net.neoforged.fml.common.Mod;
 import net.silvertide.player_abilities.api.AbilityAttributes;
 import net.silvertide.player_abilities.api.AbilityRegistry;
+import net.silvertide.player_abilities.api.mark.MarkRegistry;
 import net.silvertide.player_abilities.compat.pmmo.PmmoCompat;
 import net.silvertide.player_abilities.compat.puffish_skills.PuffishSkillsCompat;
 import net.silvertide.player_abilities.config.AbilityClientConfig;
@@ -28,6 +29,7 @@ public class PlayerAbilities {
     public PlayerAbilities(IEventBus modEventBus, ModContainer modContainer) {
         modContainer.registerConfig(ModConfig.Type.CLIENT, AbilityClientConfig.SPEC);
         AbilityRegistry.register(modEventBus);
+        MarkRegistry.register(modEventBus);
         AbilityAttachments.register(modEventBus);
         AbilityAttributes.register(modEventBus);
         AbilityItems.register(modEventBus);

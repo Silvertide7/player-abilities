@@ -120,10 +120,10 @@ public final class AbilityIcons {
     public static String requirementFragment(RequirementProgress progress, int killRequirement, float damageRequirement) {
         StringBuilder text = new StringBuilder();
         if (killRequirement > 0 && progress.getKills() < killRequirement) {
-            appendPart(text, Math.min(progress.getKills(), killRequirement) + "/" + killRequirement + " kills");
+            appendPart(text, progress.getKills() + "/" + killRequirement + " kills");
         }
         if (damageRequirement > 0 && progress.getDamageTaken() < damageRequirement) {
-            appendPart(text, (int) Math.min(progress.getDamageTaken(), damageRequirement) + "/" + (int) damageRequirement + " dmg");
+            appendPart(text, (int) progress.getDamageTaken() + "/" + (int) damageRequirement + " dmg");
         }
         return text.toString();
     }

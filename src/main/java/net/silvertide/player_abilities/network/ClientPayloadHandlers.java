@@ -1,16 +1,21 @@
 package net.silvertide.player_abilities.network;
 
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.PassiveAbility;
+import net.silvertide.player_abilities.api.mark.Mark;
+import net.silvertide.player_abilities.api.mark.MarkRegistry;
 import net.silvertide.player_abilities.client.AbilityNotifications;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.ActiveEffect;
+import net.silvertide.player_abilities.data.ActiveMark;
 
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -102,6 +107,25 @@ public final class ClientPayloadHandlers {
             AbilityConfigs.resource(ability, payload.level()).ifPresent(resource -> abilityData.applySyncedResource(ability,
                     resource.colors(), payload.value(), payload.maxValue(), payload.holdTicksRemaining(),
                     payload.decayIntervalTicks(), payload.ticksSinceDecayStep()));
+        }
+    }
+
+    public static void handleSyncMarks(SyncMarksPayload payload, IPayloadContext context) {
+        if (!(context.player().level().getEntity(payload.markedEntityId()) instanceof LivingEntity markedEntity)) {
+            return;
+        }
+        List<ActiveMark> syncedMarks = new ArrayList<>();
+        for (SyncMarksPayload.SyncedMark syncedMark : payload.marks()) {
+            Mark mark = MarkRegistry.MARKS.get(syncedMark.markId());
+            if (mark != null) {
+                syncedMarks.add(new ActiveMark(mark, syncedMark.applierId().orElse(null), syncedMark.level(),
+                        syncedMark.stacks(), syncedMark.totalTicks(), syncedMark.remainingTicks()));
+            }
+        }
+        if (syncedMarks.isEmpty()) {
+            markedEntity.removeData(AbilityAttachments.MARK_DATA);
+        } else {
+            markedEntity.getData(AbilityAttachments.MARK_DATA).replaceSynced(syncedMarks);
         }
     }
 
