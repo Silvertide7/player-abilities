@@ -1,6 +1,10 @@
 {
   "aura.player_abilities_dev.rallying": "Rallying",
   "aura.player_abilities_dev.dread": "Dread",
+  "shield.player_abilities_dev.ward": "Ward",
+  "shield.player_abilities_dev.fire_ward": "Fire Ward",
+  "shield.player_abilities_dev.bulwark": "Bulwark",
+  "shield.player_abilities_dev.throwing": "Throwing Shield",
   "ability.player_abilities_dev.restful_meditation": "Restful Meditation",
   "ability.player_abilities_dev.swift_step": "Swift Step",
   "ability.player_abilities_dev.dash": "Dash",

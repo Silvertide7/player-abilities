@@ -111,7 +111,7 @@ public final class PlayerLifecycleHandler {
         }
     }
 
-    @SubscribeEvent(priority = EventPriority.LOW)
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLethalDamage(LivingDamageEvent.Pre event) {
         if (!(event.getEntity() instanceof ServerPlayer serverPlayer)) {
             return;

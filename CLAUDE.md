@@ -67,9 +67,23 @@ An area effect centred on a player (the owner) that affects living entities with
 
 Dev auras (`RallyingAura`, `DreadAura`) and `DevAuraGameTests` live in the dev package; in a dev client right-click glowstone dust to toggle Rallying and redstone to start Dread.
 
+### Absorb shields
+
+A damage-absorbing pool an ability places on any living entity, separate from vanilla absorption hearts. Everything goes through `api/shield/ShieldAPI`; a shield type subclasses `api/shield/Shield` and is registered in the `player_abilities:shields` registry (`ShieldRegistry.SHIELDS`).
+
+- **Identity**: keyed by (shield, applier) like marks, using `MarkScope` (`PER_APPLIER` default, `SHARED`).
+- **Applying**: `apply(target, shield, applier, amount, durationTicks, level)` creates or refreshes. A refresh never weakens: the amount and max amount take the larger value, and the duration only extends. `ShieldAPI.INFINITE_DURATION` (-1) never expires.
+- **Absorbing**: `event/ShieldEventHandler` hooks `LivingDamageEvent.Pre` at `LOW`, after armor, enchantments, Resistance and `Pre` listeners at `NORMAL` or above, and before vanilla absorption hearts. The lethal-damage trigger (`PlayerLifecycleHandler.onLethalDamage`) must stay at `LOWEST`, below shields, so a hit a shield soaks never counts as lethal. Do not move shields to the `ABSORPTION` reduction stage: vanilla subtracts whatever that stage reports from the absorption hearts too. Several shields drain highest `getPriority` first, then soonest to expire. `canAbsorb` filters by damage; the default skips `#minecraft:bypasses_invulnerability` (`/kill`, void). Amounts must be finite and positive.
+- **Hooks on `Shield`**: `onApplied`, `onAbsorbed` (also called for the hit that breaks it), `onEnded(reason)`. End reasons: `BROKEN`, `EXPIRED`, `REMOVED`, `TARGET_DIED`. Hooks and `canAbsorb` are guarded like aura hooks; engine code re-checks `isCurrent` after each.
+- **Events**: `ShieldApplyEvent` (cancellable), `ShieldEndedEvent`.
+- **Storage**: the `shield_data` attachment is not serialized, so NeoForge never copies it. Shields end on death and are dropped silently (no `onEnded`) when an entity unloads or a player logs out. `moveAllToReplacement` carries them to the new entity when a player is replaced without dying (End return) and on mob conversion (`LivingConversionEvent.Post`); the player is resynced on respawn and dimension change.
+- **Sync and visuals**: `network/ShieldSync` sends a player only their own shields that `showsOnHud`. The HUD status list shows each with a vertical gauge in `getColorRgb`, the `shield.<namespace>.<path>` name, the amount left and a timer. Absorbing sends dust particles in the shield's colour from the server, so mobs need no client state.
+
+Dev shields (`DevShields`: Ward, Fire Ward, Bulwark, Throwing) and `DevShieldGameTests` live in the dev package; in a dev client right-click lapis for Ward and magma cream for Fire Ward, on yourself or on a mob.
+
 ### HUD status icons
 
-The HUD corner lists, above the selected-ability widget: active ability effects, ability indicators, and the player's auras. Each is a small icon with an optional label.
+The HUD corner lists, above the selected-ability widget: active ability effects, ability indicators, the player's auras, and their absorb shields. Each is a small icon with an optional label.
 
 - **Indicators**: `AbilityAPI.showIndicator` / `hideIndicator` / `isIndicatorShown` let any ability show its icon while it is doing something (e.g. a passive that only works in the dark). The set lives in `AbilityData`, is not serialized, and syncs only when it changes, so calling show or hide every tick is free. Hidden automatically when the ability is revoked or a passive is deactivated, and `showIndicator` does nothing for an ability the player does not hold or a passive they have turned off.
 - **Client config**: `hud_status_display` is `ALWAYS` (default: icons stay while `CONTEXTUAL` / `MINIMIZE` hide the widget, dropping into its corner and sliding back up when it returns), `WITH_HUD`, or `OFF`. `NEVER` on `hud_display` hides them regardless. `hud_status_labels` turns the text beside the icons off.

@@ -24,6 +24,10 @@ public final class AbilityAttachments {
             "aura_data",
             () -> AttachmentType.builder(AuraData::new).build());
 
+    public static final Supplier<AttachmentType<ShieldData>> SHIELD_DATA = ATTACHMENT_TYPES.register(
+            "shield_data",
+            () -> AttachmentType.builder(ShieldData::new).build());
+
     private AbilityAttachments() {
     }
 

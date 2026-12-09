@@ -10,6 +10,7 @@ import net.neoforged.fml.common.Mod;
 import net.silvertide.player_abilities.api.AbilityAttributes;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.aura.AuraRegistry;
+import net.silvertide.player_abilities.api.shield.ShieldRegistry;
 import net.silvertide.player_abilities.api.mark.MarkRegistry;
 import net.silvertide.player_abilities.compat.pmmo.PmmoCompat;
 import net.silvertide.player_abilities.compat.puffish_skills.PuffishSkillsCompat;
@@ -32,6 +33,7 @@ public class PlayerAbilities {
         AbilityRegistry.register(modEventBus);
         MarkRegistry.register(modEventBus);
         AuraRegistry.register(modEventBus);
+        ShieldRegistry.register(modEventBus);
         AbilityAttachments.register(modEventBus);
         AbilityAttributes.register(modEventBus);
         AbilityItems.register(modEventBus);

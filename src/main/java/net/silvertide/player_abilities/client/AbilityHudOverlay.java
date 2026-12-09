@@ -8,11 +8,13 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
+import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
@@ -24,6 +26,7 @@ import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
 import net.silvertide.player_abilities.data.ActiveAura;
+import net.silvertide.player_abilities.data.ActiveShield;
 import net.silvertide.player_abilities.data.ActiveUse;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.RequirementProgress;
@@ -34,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.WeakHashMap;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID, value = Dist.CLIENT)
 public final class AbilityHudOverlay implements LayeredDraw.Layer {
@@ -56,7 +60,9 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final float EFFECT_TEXT_SCALE = 0.7f;
     private static final int EFFECT_ICON_SIZE = 10;
     private static final int AURA_SWATCH_SIZE = 6;
-    private static final int AURA_LINE_WITHOUT_TIMER = -1;
+    private static final int STATUS_LINE_WITHOUT_TIMER = -1;
+    private static final int SHIELD_GAUGE_WIDTH = 4;
+    private static final int SHIELD_GAUGE_EMPTY_ALPHA = 0x50;
     private static final float STATUS_CURSOR_NOT_YET_PLACED = Float.NaN;
     private static final float STATUS_SLIDE_PIXELS_PER_MILLISECOND = 0.12f;
     private static final int STATUS_LINE_OFFSET = 10;
@@ -70,6 +76,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
 
     private final Map<Ability, EffectLine> effectLineCache = new HashMap<>();
     private final Map<Aura, EffectLine> auraLineCache = new HashMap<>();
+    private final Map<ActiveShield, ShieldLine> shieldLineCache = new WeakHashMap<>();
     private float slidingStatusCursor = STATUS_CURSOR_NOT_YET_PLACED;
     private long lastStatusSlideMillis;
     private AbilityClientConfig.HudPosition lastStatusSlidePosition;
@@ -97,6 +104,9 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private record EffectLine(int seconds, Component text) {
     }
 
+    private record ShieldLine(int seconds, int roundedAmount, Component text) {
+    }
+
     private record QuickCastCell(ActiveAbility ability, String slotNumber) {
     }
 
@@ -106,6 +116,15 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     @SubscribeEvent
     public static void onRegisterGuiLayers(RegisterGuiLayersEvent event) {
         event.registerAboveAll(PlayerAbilities.id("ability_hud"), new AbilityHudOverlay());
+    }
+
+    @SubscribeEvent
+    public static void onClientTick(ClientTickEvent.Post event) {
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
+        if (player != null && !minecraft.isPaused() && player.hasData(AbilityAttachments.SHIELD_DATA)) {
+            player.getData(AbilityAttachments.SHIELD_DATA).tickClient();
+        }
     }
 
     @Override
@@ -153,7 +172,8 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
                     topSide ? guiGraphics.guiHeight() : statusCursor);
             int indicatorsCursor = renderEffects(guiGraphics, minecraft, abilityData, slidingCursor, rightSide, topSide);
             int aurasCursor = renderIndicators(guiGraphics, minecraft, abilityData, indicatorsCursor, rightSide, topSide);
-            renderAuras(guiGraphics, minecraft, player, aurasCursor, rightSide, topSide);
+            int shieldsCursor = renderAuras(guiGraphics, minecraft, player, aurasCursor, rightSide, topSide);
+            renderShields(guiGraphics, minecraft, player, shieldsCursor, rightSide, topSide);
             guiGraphics.disableScissor();
         } else {
             slidingStatusCursor = STATUS_CURSOR_NOT_YET_PLACED;
@@ -507,10 +527,10 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         return stackCursor;
     }
 
-    private void renderAuras(GuiGraphics guiGraphics, Minecraft minecraft, LocalPlayer player, int stackCursor,
-                             boolean rightSide, boolean topSide) {
+    private int renderAuras(GuiGraphics guiGraphics, Minecraft minecraft, LocalPlayer player, int stackCursor,
+                            boolean rightSide, boolean topSide) {
         if (!player.hasData(AbilityAttachments.AURA_DATA)) {
-            return;
+            return stackCursor;
         }
         for (ActiveAura activeAura : player.getData(AbilityAttachments.AURA_DATA).view()) {
             if (!activeAura.getAura().showsOnHud()) {
@@ -527,6 +547,48 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             }
             stackCursor += (topSide ? 1 : -1) * (EFFECT_ICON_SIZE + 2);
         }
+        return stackCursor;
+    }
+
+    private void renderShields(GuiGraphics guiGraphics, Minecraft minecraft, LocalPlayer player, int stackCursor,
+                               boolean rightSide, boolean topSide) {
+        if (!player.hasData(AbilityAttachments.SHIELD_DATA)) {
+            return;
+        }
+        for (ActiveShield activeShield : player.getData(AbilityAttachments.SHIELD_DATA).view()) {
+            int lineY = topSide ? stackCursor : stackCursor - EFFECT_ICON_SIZE;
+            int swatchX = rightSide ? guiGraphics.guiWidth() - MARGIN - EFFECT_ICON_SIZE : MARGIN;
+            int swatchLeft = swatchX + (EFFECT_ICON_SIZE - SHIELD_GAUGE_WIDTH) / 2;
+            int gaugeTop = lineY + 1;
+            int gaugeBottom = lineY + EFFECT_ICON_SIZE - 1;
+            int filledHeight = Mth.ceil((gaugeBottom - gaugeTop)
+                    * Mth.clamp(activeShield.getAmount() / activeShield.getMaxAmount(), 0.0f, 1.0f));
+            int colorRgb = activeShield.getShield().getColorRgb();
+            guiGraphics.fill(swatchLeft, gaugeTop, swatchLeft + SHIELD_GAUGE_WIDTH, gaugeBottom,
+                    FastColor.ARGB32.color(SHIELD_GAUGE_EMPTY_ALPHA, colorRgb));
+            guiGraphics.fill(swatchLeft, gaugeBottom - filledHeight, swatchLeft + SHIELD_GAUGE_WIDTH, gaugeBottom,
+                    FastColor.ARGB32.opaque(colorRgb));
+            if (AbilityClientConfig.HUD_STATUS_LABELS.get()) {
+                drawTextBesideEffectIcon(guiGraphics, minecraft, shieldLine(activeShield), swatchX, lineY, rightSide);
+            }
+            stackCursor += (topSide ? 1 : -1) * (EFFECT_ICON_SIZE + 2);
+        }
+    }
+
+    private Component shieldLine(ActiveShield activeShield) {
+        int totalSeconds = activeShield.isInfinite() ? STATUS_LINE_WITHOUT_TIMER : activeShield.getRemainingTicks() / 20;
+        int roundedAmount = (int) Math.ceil(activeShield.getAmount());
+        ShieldLine cached = shieldLineCache.get(activeShield);
+        if (cached == null || cached.seconds() != totalSeconds || cached.roundedAmount() != roundedAmount) {
+            MutableComponent text = Component.translatable(activeShield.getShield().getDescriptionId())
+                    .append(" " + roundedAmount);
+            if (!activeShield.isInfinite()) {
+                text.append(String.format(Locale.ROOT, " %d:%02d", totalSeconds / 60, totalSeconds % 60));
+            }
+            cached = new ShieldLine(totalSeconds, roundedAmount, text);
+            shieldLineCache.put(activeShield, cached);
+        }
+        return cached.text();
     }
 
     private void drawTextBesideEffectIcon(GuiGraphics guiGraphics, Minecraft minecraft, Component text, int iconX,
@@ -541,7 +603,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     }
 
     private Component auraLine(ActiveAura activeAura) {
-        int totalSeconds = activeAura.isInfinite() ? AURA_LINE_WITHOUT_TIMER : activeAura.getRemainingTicks() / 20;
+        int totalSeconds = activeAura.isInfinite() ? STATUS_LINE_WITHOUT_TIMER : activeAura.getRemainingTicks() / 20;
         EffectLine cached = auraLineCache.get(activeAura.getAura());
         if (cached == null || cached.seconds() != totalSeconds) {
             Component name = Component.translatable(activeAura.getAura().getDescriptionId());

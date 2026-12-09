@@ -4,6 +4,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.silvertide.player_abilities.api.Ability;
+import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.PassiveAbility;
@@ -11,12 +12,15 @@ import net.silvertide.player_abilities.api.aura.Aura;
 import net.silvertide.player_abilities.api.aura.AuraRegistry;
 import net.silvertide.player_abilities.api.mark.Mark;
 import net.silvertide.player_abilities.api.mark.MarkRegistry;
+import net.silvertide.player_abilities.api.shield.Shield;
+import net.silvertide.player_abilities.api.shield.ShieldRegistry;
 import net.silvertide.player_abilities.client.AbilityNotifications;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.ActiveAura;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.ActiveMark;
+import net.silvertide.player_abilities.data.ActiveShield;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -156,6 +160,24 @@ public final class ClientPayloadHandlers {
             owner.removeData(AbilityAttachments.AURA_DATA);
         } else {
             owner.getData(AbilityAttachments.AURA_DATA).replaceSynced(syncedAuras);
+        }
+    }
+
+    public static void handleSyncShields(SyncShieldsPayload payload, IPayloadContext context) {
+        Player player = context.player();
+        List<ActiveShield> syncedShields = new ArrayList<>();
+        for (SyncShieldsPayload.SyncedShield syncedShield : payload.shields()) {
+            Shield shield = ShieldRegistry.SHIELDS.get(syncedShield.shieldId());
+            if (shield != null) {
+                syncedShields.add(new ActiveShield(shield, syncedShield.applierId().orElse(null),
+                        AbilityAPI.MIN_LEVEL, syncedShield.amount(), syncedShield.maxAmount(),
+                        syncedShield.remainingTicks(), syncedShield.remainingTicks()));
+            }
+        }
+        if (syncedShields.isEmpty()) {
+            player.removeData(AbilityAttachments.SHIELD_DATA);
+        } else {
+            player.getData(AbilityAttachments.SHIELD_DATA).replaceSynced(syncedShields);
         }
     }
 
