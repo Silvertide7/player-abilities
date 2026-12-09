@@ -7,11 +7,14 @@ import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.PassiveAbility;
+import net.silvertide.player_abilities.api.aura.Aura;
+import net.silvertide.player_abilities.api.aura.AuraRegistry;
 import net.silvertide.player_abilities.api.mark.Mark;
 import net.silvertide.player_abilities.api.mark.MarkRegistry;
 import net.silvertide.player_abilities.client.AbilityNotifications;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
+import net.silvertide.player_abilities.data.ActiveAura;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.ActiveMark;
 
@@ -20,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -71,6 +75,14 @@ public final class ClientPayloadHandlers {
             }
         });
         context.player().getData(AbilityAttachments.ABILITY_DATA).replaceSyncedEffects(effects);
+    }
+
+    public static void handleSyncIndicators(SyncIndicatorsPayload payload, IPayloadContext context) {
+        List<Ability> shownIndicators = payload.shownAbilityIds().stream()
+                .map(AbilityRegistry.ABILITIES::get)
+                .filter(Objects::nonNull)
+                .toList();
+        context.player().getData(AbilityAttachments.ABILITY_DATA).replaceSyncedIndicators(shownIndicators);
     }
 
     public static void handleSyncAbilityConfigs(SyncAbilityConfigsPayload payload, IPayloadContext context) {
@@ -126,6 +138,24 @@ public final class ClientPayloadHandlers {
             markedEntity.removeData(AbilityAttachments.MARK_DATA);
         } else {
             markedEntity.getData(AbilityAttachments.MARK_DATA).replaceSynced(syncedMarks);
+        }
+    }
+
+    public static void handleSyncAuras(SyncAurasPayload payload, IPayloadContext context) {
+        if (!(context.player().level().getEntity(payload.ownerEntityId()) instanceof Player owner)) {
+            return;
+        }
+        List<ActiveAura> syncedAuras = new ArrayList<>();
+        for (SyncAurasPayload.SyncedAura syncedAura : payload.auras()) {
+            Aura aura = AuraRegistry.AURAS.get(syncedAura.auraId());
+            if (aura != null) {
+                syncedAuras.add(new ActiveAura(aura, syncedAura.level(), syncedAura.remainingTicks()));
+            }
+        }
+        if (syncedAuras.isEmpty()) {
+            owner.removeData(AbilityAttachments.AURA_DATA);
+        } else {
+            owner.getData(AbilityAttachments.AURA_DATA).replaceSynced(syncedAuras);
         }
     }
 

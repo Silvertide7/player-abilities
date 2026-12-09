@@ -99,6 +99,9 @@ public final class AbilityAPI {
         if (effectiveBefore == effectiveAfter) {
             return;
         }
+        if (effectiveAfter == 0) {
+            hideIndicator(player, ability);
+        }
         if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
             if (effectiveBefore > 0) {
                 deactivatePassive(player, passive, effectiveBefore);
@@ -514,6 +517,25 @@ public final class AbilityAPI {
         getData(player).setEffectData(ability, effectData);
     }
 
+    public static void showIndicator(ServerPlayer player, Ability ability) {
+        AbilityData abilityData = getData(player);
+        boolean isTurnedOffPassive = ability instanceof PassiveAbility passive
+                && abilityData.isPassiveDisabled(passive);
+        if (abilityData.isGranted(ability) && !isTurnedOffPassive && abilityData.showIndicator(ability)) {
+            AbilitySync.syncIndicators(player);
+        }
+    }
+
+    public static void hideIndicator(ServerPlayer player, Ability ability) {
+        if (getData(player).hideIndicator(ability)) {
+            AbilitySync.syncIndicators(player);
+        }
+    }
+
+    public static boolean isIndicatorShown(Player player, Ability ability) {
+        return getData(player).getShownIndicators().contains(ability);
+    }
+
     public static boolean trigger(ServerPlayer player, TriggeredAbility<?> ability) {
         AbilityData abilityData = getData(player);
         int level = abilityData.getEffectiveLevel(ability);
@@ -661,6 +683,7 @@ public final class AbilityAPI {
         } catch (RuntimeException exception) {
             PlayerAbilities.LOGGER.error("Ability {} threw in onDeactivated; skipping it", passive.getId(), exception);
         }
+        hideIndicator(player, passive);
     }
 
     private static void applyAttributeGrants(ServerPlayer player, PassiveAbility passive, int level) {

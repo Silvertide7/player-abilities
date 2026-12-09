@@ -17,12 +17,14 @@ import net.silvertide.player_abilities.config.AbilityConfigs;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -65,6 +67,8 @@ public class AbilityData {
     private final Map<GatedAbility, RequirementProgress> requirementProgress = new HashMap<>();
     private final Map<GatedAbility, RequirementProgress> requirementProgressView = Collections.unmodifiableMap(requirementProgress);
     private final Set<PassiveAbility> disabledPassives = new HashSet<>();
+    private final Set<Ability> shownIndicators = new LinkedHashSet<>();
+    private final Set<Ability> shownIndicatorsView = Collections.unmodifiableSet(shownIndicators);
     private final List<ActiveAbility> pinned = new ArrayList<>();
     private final SequencedMap<Ability, AbilityResourceState> resources = new LinkedHashMap<>();
     private final SequencedMap<Ability, AbilityResourceState> resourcesView = Collections.unmodifiableSequencedMap(resources);
@@ -298,6 +302,23 @@ public class AbilityData {
 
     public void unpin(ActiveAbility ability) {
         pinned.remove(ability);
+    }
+
+    public boolean showIndicator(Ability ability) {
+        return shownIndicators.add(ability);
+    }
+
+    public boolean hideIndicator(Ability ability) {
+        return shownIndicators.remove(ability);
+    }
+
+    public Set<Ability> getShownIndicators() {
+        return shownIndicatorsView;
+    }
+
+    public void replaceSyncedIndicators(Collection<Ability> indicators) {
+        shownIndicators.clear();
+        shownIndicators.addAll(indicators);
     }
 
     public Optional<ActiveEffect> getEffect(Ability ability) {

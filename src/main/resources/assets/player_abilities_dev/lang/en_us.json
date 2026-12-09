@@ -1,4 +1,6 @@
 {
+  "aura.player_abilities_dev.rallying": "Rallying",
+  "aura.player_abilities_dev.dread": "Dread",
   "ability.player_abilities_dev.restful_meditation": "Restful Meditation",
   "ability.player_abilities_dev.swift_step": "Swift Step",
   "ability.player_abilities_dev.swift_step.description": "You move 20% faster per level. Passive.",

@@ -20,6 +20,10 @@ public final class AbilityAttachments {
             "mark_data",
             () -> AttachmentType.builder(MarkData::new).build());
 
+    public static final Supplier<AttachmentType<AuraData>> AURA_DATA = ATTACHMENT_TYPES.register(
+            "aura_data",
+            () -> AttachmentType.builder(AuraData::new).build());
+
     private AbilityAttachments() {
     }
 

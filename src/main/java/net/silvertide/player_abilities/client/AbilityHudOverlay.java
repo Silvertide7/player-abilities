@@ -1,5 +1,6 @@
 package net.silvertide.player_abilities.client;
 
+import net.minecraft.Util;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
@@ -7,6 +8,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.LayeredDraw;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.util.FastColor;
 import net.minecraft.util.Mth;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -16,10 +18,12 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.Cooldown;
+import net.silvertide.player_abilities.api.aura.Aura;
 import net.silvertide.player_abilities.config.AbilityClientConfig;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
+import net.silvertide.player_abilities.data.ActiveAura;
 import net.silvertide.player_abilities.data.ActiveUse;
 import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.RequirementProgress;
@@ -49,6 +53,10 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final float TEXT_SCALE = 0.8f;
     private static final float EFFECT_TEXT_SCALE = 0.7f;
     private static final int EFFECT_ICON_SIZE = 10;
+    private static final int AURA_SWATCH_SIZE = 6;
+    private static final int AURA_LINE_WITHOUT_TIMER = -1;
+    private static final float STATUS_CURSOR_NOT_YET_PLACED = Float.NaN;
+    private static final float STATUS_SLIDE_PIXELS_PER_MILLISECOND = 0.12f;
     private static final int STATUS_LINE_OFFSET = 10;
     private static final int READY_NOTICE_COLOR = 0xFF66DD66;
     private static final int QUICK_CAST_CELL_SIZE = 18;
@@ -59,6 +67,11 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final int QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE = (int) (QUICK_CAST_CELL_SIZE / QUICK_CAST_TEXT_SCALE);
 
     private final Map<Ability, EffectLine> effectLineCache = new HashMap<>();
+    private final Map<Aura, EffectLine> auraLineCache = new HashMap<>();
+    private float slidingStatusCursor = STATUS_CURSOR_NOT_YET_PLACED;
+    private long lastStatusSlideMillis;
+    private AbilityClientConfig.HudPosition lastStatusSlidePosition;
+    private int lastStatusSlideGuiHeight;
     private int lastCooldownSeconds = -1;
     private String lastCooldownText = "";
     private int lastUseHalfSeconds = -1;
@@ -129,7 +142,18 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         if (isQuickCastStripVisible(displayMode, widgetVisible, abilityData)) {
             stackCursor = renderQuickCastStrip(guiGraphics, minecraft, abilityData, stackCursor, rightSide, topSide);
         }
-        int effectsCursor = renderReadyNotices(guiGraphics, minecraft, stackCursor, rightSide, topSide);
+        int statusCursor = renderReadyNotices(guiGraphics, minecraft, stackCursor, rightSide, topSide);
+        if (isStatusVisible(displayMode, widgetVisible)) {
+            int slidingCursor = slideStatusCursorToward(statusCursor, position, guiGraphics.guiHeight());
+            guiGraphics.enableScissor(0, topSide ? statusCursor : 0, guiGraphics.guiWidth(),
+                    topSide ? guiGraphics.guiHeight() : statusCursor);
+            int indicatorsCursor = renderEffects(guiGraphics, minecraft, abilityData, slidingCursor, rightSide, topSide);
+            int aurasCursor = renderIndicators(guiGraphics, minecraft, abilityData, indicatorsCursor, rightSide, topSide);
+            renderAuras(guiGraphics, minecraft, player, aurasCursor, rightSide, topSide);
+            guiGraphics.disableScissor();
+        } else {
+            slidingStatusCursor = STATUS_CURSOR_NOT_YET_PLACED;
+        }
         if (!widgetVisible) {
             if (showBareIcon) {
                 renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
@@ -137,10 +161,32 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             }
             return;
         }
-        renderEffects(guiGraphics, minecraft, abilityData, effectsCursor, rightSide, topSide);
         if (ability != null) {
             renderSelectedCell(guiGraphics, minecraft, abilityData, ability, cellX, cellY, rightSide);
         }
+    }
+
+    private static boolean isStatusVisible(AbilityClientConfig.HudDisplay displayMode, boolean widgetVisible) {
+        return switch (AbilityClientConfig.HUD_STATUS_DISPLAY.get()) {
+            case ALWAYS -> displayMode != AbilityClientConfig.HudDisplay.NEVER;
+            case WITH_HUD -> widgetVisible;
+            case OFF -> false;
+        };
+    }
+
+    private int slideStatusCursorToward(int targetCursor, AbilityClientConfig.HudPosition position, int guiHeight) {
+        long nowMillis = Util.getMillis();
+        boolean layoutChanged = position != lastStatusSlidePosition || guiHeight != lastStatusSlideGuiHeight;
+        if (Float.isNaN(slidingStatusCursor) || layoutChanged) {
+            slidingStatusCursor = targetCursor;
+        } else {
+            float furthestSlide = (nowMillis - lastStatusSlideMillis) * STATUS_SLIDE_PIXELS_PER_MILLISECOND;
+            slidingStatusCursor += Mth.clamp(targetCursor - slidingStatusCursor, -furthestSlide, furthestSlide);
+        }
+        lastStatusSlideMillis = nowMillis;
+        lastStatusSlidePosition = position;
+        lastStatusSlideGuiHeight = guiHeight;
+        return Math.round(slidingStatusCursor);
     }
 
     private boolean isContextuallyVisible(LocalPlayer player, AbilityData abilityData, ActiveAbility selected) {
@@ -390,30 +436,87 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
                 barY + (USE_BAR_HEIGHT - minecraft.font.lineHeight) / 2 + 1, TEXT_PRIMARY);
     }
 
-    private void renderEffects(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
-                               int stackCursor, boolean rightSide, boolean topSide) {
+    private int renderEffects(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
+                              int stackCursor, boolean rightSide, boolean topSide) {
         Map<Ability, ActiveEffect> effects = abilityData.getActiveEffects();
         if (effects.isEmpty()) {
             if (!effectLineCache.isEmpty()) {
                 effectLineCache.clear();
             }
-            return;
+            return stackCursor;
         }
         effectLineCache.keySet().retainAll(effects.keySet());
         for (Map.Entry<Ability, ActiveEffect> entry : effects.entrySet()) {
             int lineY = topSide ? stackCursor : stackCursor - EFFECT_ICON_SIZE;
             int iconX = rightSide ? guiGraphics.guiWidth() - MARGIN - EFFECT_ICON_SIZE : MARGIN;
             AbilityIcons.render(guiGraphics, minecraft.font, entry.getKey(), iconX, lineY, EFFECT_ICON_SIZE);
-            Component text = effectLine(entry.getKey(), entry.getValue());
-            float textX = rightSide ? iconX - 2 - minecraft.font.width(text) * EFFECT_TEXT_SCALE
-                    : iconX + EFFECT_ICON_SIZE + 2;
-            guiGraphics.pose().pushPose();
-            guiGraphics.pose().translate(textX, lineY + 2, 0);
-            guiGraphics.pose().scale(EFFECT_TEXT_SCALE, EFFECT_TEXT_SCALE, 1.0f);
-            guiGraphics.drawString(minecraft.font, text, 0, 0, TEXT_MUTED);
-            guiGraphics.pose().popPose();
+            if (AbilityClientConfig.HUD_STATUS_LABELS.get()) {
+                drawTextBesideEffectIcon(guiGraphics, minecraft, effectLine(entry.getKey(), entry.getValue()), iconX,
+                        lineY, rightSide);
+            }
             stackCursor += (topSide ? 1 : -1) * (EFFECT_ICON_SIZE + 2);
         }
+        return stackCursor;
+    }
+
+    private int renderIndicators(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
+                                 int stackCursor, boolean rightSide, boolean topSide) {
+        for (Ability ability : abilityData.getShownIndicators()) {
+            int lineY = topSide ? stackCursor : stackCursor - EFFECT_ICON_SIZE;
+            int iconX = rightSide ? guiGraphics.guiWidth() - MARGIN - EFFECT_ICON_SIZE : MARGIN;
+            AbilityIcons.render(guiGraphics, minecraft.font, ability, iconX, lineY, EFFECT_ICON_SIZE);
+            if (AbilityClientConfig.HUD_STATUS_LABELS.get()) {
+                drawTextBesideEffectIcon(guiGraphics, minecraft, AbilityIcons.name(ability), iconX, lineY, rightSide);
+            }
+            stackCursor += (topSide ? 1 : -1) * (EFFECT_ICON_SIZE + 2);
+        }
+        return stackCursor;
+    }
+
+    private void renderAuras(GuiGraphics guiGraphics, Minecraft minecraft, LocalPlayer player, int stackCursor,
+                             boolean rightSide, boolean topSide) {
+        if (!player.hasData(AbilityAttachments.AURA_DATA)) {
+            return;
+        }
+        for (ActiveAura activeAura : player.getData(AbilityAttachments.AURA_DATA).view()) {
+            if (!activeAura.getAura().showsOnHud()) {
+                continue;
+            }
+            int lineY = topSide ? stackCursor : stackCursor - EFFECT_ICON_SIZE;
+            int swatchX = rightSide ? guiGraphics.guiWidth() - MARGIN - EFFECT_ICON_SIZE : MARGIN;
+            int swatchLeft = swatchX + (EFFECT_ICON_SIZE - AURA_SWATCH_SIZE) / 2;
+            int swatchTop = lineY + (EFFECT_ICON_SIZE - AURA_SWATCH_SIZE) / 2;
+            guiGraphics.fill(swatchLeft, swatchTop, swatchLeft + AURA_SWATCH_SIZE, swatchTop + AURA_SWATCH_SIZE,
+                    FastColor.ARGB32.opaque(activeAura.getAura().getColorRgb()));
+            if (AbilityClientConfig.HUD_STATUS_LABELS.get()) {
+                drawTextBesideEffectIcon(guiGraphics, minecraft, auraLine(activeAura), swatchX, lineY, rightSide);
+            }
+            stackCursor += (topSide ? 1 : -1) * (EFFECT_ICON_SIZE + 2);
+        }
+    }
+
+    private void drawTextBesideEffectIcon(GuiGraphics guiGraphics, Minecraft minecraft, Component text, int iconX,
+                                          int lineY, boolean rightSide) {
+        float textX = rightSide ? iconX - 2 - minecraft.font.width(text) * EFFECT_TEXT_SCALE
+                : iconX + EFFECT_ICON_SIZE + 2;
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(textX, lineY + 2, 0);
+        guiGraphics.pose().scale(EFFECT_TEXT_SCALE, EFFECT_TEXT_SCALE, 1.0f);
+        guiGraphics.drawString(minecraft.font, text, 0, 0, TEXT_MUTED);
+        guiGraphics.pose().popPose();
+    }
+
+    private Component auraLine(ActiveAura activeAura) {
+        int totalSeconds = activeAura.isInfinite() ? AURA_LINE_WITHOUT_TIMER : activeAura.getRemainingTicks() / 20;
+        EffectLine cached = auraLineCache.get(activeAura.getAura());
+        if (cached == null || cached.seconds() != totalSeconds) {
+            Component name = Component.translatable(activeAura.getAura().getDescriptionId());
+            Component text = activeAura.isInfinite() ? name
+                    : name.copy().append(String.format(Locale.ROOT, " %d:%02d", totalSeconds / 60, totalSeconds % 60));
+            cached = new EffectLine(totalSeconds, text);
+            auraLineCache.put(activeAura.getAura(), cached);
+        }
+        return cached.text();
     }
 
     private Component effectLine(Ability ability, ActiveEffect effect) {

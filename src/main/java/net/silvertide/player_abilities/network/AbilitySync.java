@@ -14,6 +14,7 @@ import net.silvertide.player_abilities.data.ActiveEffect;
 import net.silvertide.player_abilities.data.RequirementProgress;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.Optional;
@@ -47,6 +48,12 @@ public final class AbilitySync {
         PacketDistributor.sendToPlayer(player, new SyncEffectsPayload(effects));
     }
 
+    public static void syncIndicators(ServerPlayer player) {
+        List<ResourceLocation> shownAbilityIds = player.getData(AbilityAttachments.ABILITY_DATA)
+                .getShownIndicators().stream().map(Ability::getId).toList();
+        PacketDistributor.sendToPlayer(player, new SyncIndicatorsPayload(shownAbilityIds));
+    }
+
     public static void syncRequirementProgress(ServerPlayer player, GatedAbility ability, @Nullable RequirementProgress progress) {
         PacketDistributor.sendToPlayer(player, new SyncRequirementPayload(ability.getId(), Optional.ofNullable(progress)));
     }
@@ -72,6 +79,7 @@ public final class AbilitySync {
     public static void syncAllState(ServerPlayer player) {
         syncAbilities(player);
         syncEffects(player);
+        syncIndicators(player);
         AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
         abilityData.getCooldowns().forEach((ability, cooldown) -> syncCooldown(player, ability, cooldown));
         abilityData.getRequirementProgressMap().forEach((ability, progress) -> syncRequirementProgress(player, ability, progress));

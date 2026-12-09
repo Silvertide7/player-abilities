@@ -36,6 +36,32 @@ Status effects that abilities place on any living entity (hunter's mark, marked 
 
 Dev marks (`HuntersMark`, `MarkedForDeathMark`, `ExposedMark`) and `DevMarkGameTests` live in the dev package; run the tests with `./gradlew runGameTestServer`.
 
+### Auras
+
+An area effect centred on a player (the owner) that affects living entities within a radius. Separate from abilities and marks; anything can start one (a passive's `onActivated`, a triggered or active ability, a mark's `onEnded`). Everything goes through `api/aura/AuraAPI`; an aura type subclasses `api/aura/Aura` and is registered in the `player_abilities:auras` registry (`AuraRegistry.AURAS`).
+
+- **Identity**: one instance per aura type per owner. Owners are `ServerPlayer`s only.
+- **Keeping one on**: use `INFINITE_DURATION` and `stop`. Calling `start` every tick with a short duration works but sends the owner a packet each time to keep the HUD timer right.
+- **Starting**: `start` creates or refreshes; a refresh never shortens the duration or lowers the level. Duration `AuraAPI.INFINITE_DURATION` (-1) runs until stopped.
+- **Targets**: `AuraTargets` is `ALL`, `HOSTILE` (vanilla `Enemy`), `NON_HOSTILE`, `ALLIES` (same scoreboard team, or owned by the owner) or `NON_ALLIES`. `affectsOwner` includes the owner regardless of the filter. `canAffect` is a final per-entity override.
+- **Pulses**: the engine scans every `getPulseIntervalTicks` (default 20), with one world query per owner per tick shared by every aura due that tick. The first pulse is on the owner's next tick after `start`. Nothing ticks on affected entities.
+- **Delivery**: `getEffectGrants` lists vanilla effects re-applied each pulse as ambient effects, lasting at least until just after the next pulse so they wear off on their own. For anything else use the hooks, e.g. apply a mark in `onEntityEntered` and remove it in `onEntityLeft`. Do not add attribute modifiers to affected entities directly; they are saved with the entity and would outlive the aura.
+- **Hooks on `Aura`**: `onStarted`, `onEntityEntered`, `onEntityLeft`, `onPulse`, `onEnded(reason)`. Every entity that entered gets `onEntityLeft` exactly once, including when the aura ends. End reasons: `EXPIRED`, `STOPPED`, `OWNER_DIED`, `OWNER_LOGGED_OUT`, `OWNER_RESPAWNED` (the player object was replaced without a death, e.g. returning from the End). Hooks may call back into `AuraAPI`, so engine code must re-check `isCurrent` after invoking one. A hook that throws is logged and skipped, the same as ability hooks.
+- **Events**: `AuraStartEvent` (cancellable), `AuraEndedEvent`.
+- **Storage**: the `aura_data` attachment is not serialized. Auras end on death, logout and any other player replacement; passives are re-activated on login and respawn, which restarts theirs.
+- **Sync**: `network/AuraSync` sends only on start, end, level change and duration extension, to the owner when the aura shows on their HUD or its ring is visible to them, and to tracking players only when `getRingVisibility` is `EVERYONE`. The client holds only auras it should draw.
+- **HUD**: each of the owner's auras is listed in `AbilityHudOverlay` under the ability effect timers: a swatch in `getColorRgb`, the name from the `aura.<namespace>.<path>` translation key, and a countdown when timed. `showsOnHud` (default true) opts one out. Because of this the owner's client is told about an aura when it shows on the HUD or its ring is visible to them, and is resynced when a refresh extends the duration.
+- **Visuals**: `client/AuraVisuals` draws a low translucent ribbon at the radius in `getColorRgb`, fading out towards the top, with `client/AuraRingRenderType` (translucent quads that do not write depth, so the ring never cuts holes in rain or itself). It is deliberately faint; terrain hides it.
+
+Dev auras (`RallyingAura`, `DreadAura`) and `DevAuraGameTests` live in the dev package; in a dev client right-click glowstone dust to toggle Rallying and redstone to start Dread.
+
+### HUD status icons
+
+The HUD corner lists, above the selected-ability widget: active ability effects, ability indicators, and the player's auras. Each is a small icon with an optional label.
+
+- **Indicators**: `AbilityAPI.showIndicator` / `hideIndicator` / `isIndicatorShown` let any ability show its icon while it is doing something (e.g. a passive that only works in the dark). The set lives in `AbilityData`, is not serialized, and syncs only when it changes, so calling show or hide every tick is free. Hidden automatically when the ability is revoked or a passive is deactivated, and `showIndicator` does nothing for an ability the player does not hold or a passive they have turned off.
+- **Client config**: `hud_status_display` is `ALWAYS` (default: icons stay while `CONTEXTUAL` / `MINIMIZE` hide the widget, dropping into its corner and sliding back up when it returns), `WITH_HUD`, or `OFF`. `NEVER` on `hud_display` hides them regardless. `hud_status_labels` turns the text beside the icons off.
+
 ### Registration
 
 A registry so abilities can be declared and looked up by id — both built-in abilities and abilities added by other mods through the API. How players are *granted* abilities (commands, data attachments, compat mods below) is part of the design.

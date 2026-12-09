@@ -25,6 +25,12 @@ public final class AbilityClientConfig {
         }
     }
 
+    public enum StatusDisplay {
+        ALWAYS,
+        WITH_HUD,
+        OFF
+    }
+
     public enum ResourcePosition {
         CROSSHAIR,
         HOTBAR,
@@ -35,6 +41,8 @@ public final class AbilityClientConfig {
     public static final ModConfigSpec.BooleanValue WHEEL_GROUP_BY_CATEGORY;
     public static final ModConfigSpec.EnumValue<HudDisplay> HUD_DISPLAY;
     public static final ModConfigSpec.EnumValue<HudPosition> HUD_POSITION;
+    public static final ModConfigSpec.EnumValue<StatusDisplay> HUD_STATUS_DISPLAY;
+    public static final ModConfigSpec.BooleanValue HUD_STATUS_LABELS;
     public static final ModConfigSpec.EnumValue<ResourcePosition> RESOURCE_POSITION;
 
     static {
@@ -52,6 +60,15 @@ public final class AbilityClientConfig {
         HUD_POSITION = builder
                 .comment("Screen corner for the ability HUD (selected ability, active effects, ready notices).")
                 .defineEnum("hud_position", HudPosition.BOTTOM_LEFT);
+        HUD_STATUS_DISPLAY = builder
+                .comment("Status icons in the ability HUD corner (active effects, auras, and abilities showing an indicator):",
+                        "ALWAYS - stay on screen while the HUD is hidden by CONTEXTUAL or MINIMIZE, dropping into its corner and sliding back up when it returns. Still hidden when hud_display is NEVER.",
+                        "WITH_HUD - shown only while the full ability HUD is shown.",
+                        "OFF - never shown.")
+                .defineEnum("hud_status_display", StatusDisplay.ALWAYS);
+        HUD_STATUS_LABELS = builder
+                .comment("Show the name and timer beside each status icon (true) or the icons alone (false).")
+                .define("hud_status_labels", true);
         RESOURCE_POSITION = builder
                 .comment("Where ability resource bars are drawn:",
                         "CROSSHAIR - centred just below the crosshair.",
