@@ -65,7 +65,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final String RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY = "resource_attribute_grants";
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "max_charges", "kill_requirement", "damage_taken_requirement", "use_ticks",
-            "effect_duration_ticks", "max_level", "category", "pmmo_use_requirement", "pmmo_grants",
+            "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "pmmo_use_requirement", "pmmo_grants",
             "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
@@ -210,6 +210,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         if (!(ability instanceof PassiveAbility)) {
             warnInapplicable(ability, config.attributeGrants(), "attribute_grants");
+            warnInapplicable(ability, config.categoryAndSwitching().playerToggleable(), "player_toggleable");
         }
         if (!declaresResourceAtAnyLevel(ability)) {
             warnInapplicable(ability, config.resource(), RESOURCE_CONFIG_KEY);
@@ -439,9 +440,37 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
 
     public static ResourceLocation category(Ability ability) {
         AbilityConfig config = configs.get(ability);
-        return config != null && config.category().isPresent()
-                ? config.category().get()
+        return config != null && config.categoryAndSwitching().category().isPresent()
+                ? config.categoryAndSwitching().category().get()
                 : ability.getCategory();
+    }
+
+    public static boolean playerToggleable(PassiveAbility passive) {
+        AbilityConfig config = configs.get(passive);
+        if (config != null && config.categoryAndSwitching().playerToggleable().isPresent()) {
+            return config.categoryAndSwitching().playerToggleable().get();
+        }
+        try {
+            return passive.isPlayerToggleable();
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in isPlayerToggleable; treating it as toggleable",
+                    passive.getId(), exception);
+            return true;
+        }
+    }
+
+    public static Optional<ResourceLocation> exclusiveGroup(Ability ability) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.categoryAndSwitching().exclusiveGroup().isPresent()) {
+            return config.categoryAndSwitching().exclusiveGroup();
+        }
+        try {
+            return ability.getExclusiveGroup();
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getExclusiveGroup; treating it as having none",
+                    ability.getId(), exception);
+            return Optional.empty();
+        }
     }
 
     public static Optional<AbilityConfig.PmmoUseRequirement> pmmoUseRequirement(GatedAbility ability) {

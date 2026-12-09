@@ -104,6 +104,9 @@ public final class AbilityAPI {
         } else if (ability instanceof GatedAbility gated) {
             applyLevelToRecharge(player, abilityData, gated, effectiveAfter);
         }
+        if (effectiveBefore == 0 && ability instanceof PassiveAbility passive) {
+            applyStartingStateIfLocked(abilityData, passive);
+        }
         if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
             if (effectiveBefore > 0) {
                 deactivatePassive(player, passive, effectiveBefore);
@@ -425,6 +428,7 @@ public final class AbilityAPI {
     }
 
     public static void activateEffect(ServerPlayer player, Ability ability, int level, int durationTicks) {
+        turnOffRestOfExclusiveGroup(player, ability);
         AbilityData abilityData = getData(player);
         Optional<ActiveEffect> existing = abilityData.getEffect(ability);
         ActiveEffect replacement = new ActiveEffect(level, durationTicks, durationTicks);
@@ -434,7 +438,7 @@ public final class AbilityAPI {
         } else {
             if (existing.isPresent()) {
                 abilityData.removeEffect(ability);
-                ability.onEffectEnd(player, existing.get().getLevel(), false);
+                runEffectEndHook(player, ability, existing.get().getLevel(), false);
             }
             abilityData.putEffect(ability, replacement);
             ability.onEffectStart(player, level);
@@ -446,7 +450,7 @@ public final class AbilityAPI {
         AbilityData abilityData = getData(player);
         abilityData.getEffect(ability).ifPresent(effect -> {
             abilityData.removeEffect(ability);
-            ability.onEffectEnd(player, effect.getLevel(), false);
+            runEffectEndHook(player, ability, effect.getLevel(), false);
             AbilitySync.syncEffects(player);
         });
     }
@@ -458,9 +462,17 @@ public final class AbilityAPI {
         }
         for (Map.Entry<Ability, ActiveEffect> entry : List.copyOf(abilityData.getActiveEffects().entrySet())) {
             abilityData.removeEffect(entry.getKey());
-            entry.getKey().onEffectEnd(player, entry.getValue().getLevel(), false);
+            runEffectEndHook(player, entry.getKey(), entry.getValue().getLevel(), false);
         }
         AbilitySync.syncEffects(player);
+    }
+
+    private static void runEffectEndHook(ServerPlayer player, Ability ability, int level, boolean expired) {
+        try {
+            ability.onEffectEnd(player, level, expired);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in onEffectEnd; skipping it", ability.getId(), exception);
+        }
     }
 
     public static void restartActiveEffects(ServerPlayer player) {
@@ -495,11 +507,7 @@ public final class AbilityAPI {
             }
             if (effect.isExpired() && abilityData.isCurrentEffect(ability, effect)) {
                 abilityData.removeEffect(ability);
-                try {
-                    ability.onEffectEnd(player, effect.getLevel(), true);
-                } catch (RuntimeException exception) {
-                    PlayerAbilities.LOGGER.error("Ability {} threw in onEffectEnd; skipping it", ability.getId(), exception);
-                }
+                runEffectEndHook(player, ability, effect.getLevel(), true);
                 anyExpired = true;
             }
         }
@@ -637,8 +645,11 @@ public final class AbilityAPI {
         }
         for (Ability ability : newlyEnabled) {
             int level = abilityData.getEffectiveLevel(ability);
-            if (level > 0 && ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
-                activatePassive(player, passive, level);
+            if (level > 0 && ability instanceof PassiveAbility passive) {
+                applyStartingStateIfLocked(abilityData, passive);
+                if (!abilityData.isPassiveDisabled(passive)) {
+                    activatePassive(player, passive, level);
+                }
             }
         }
         AbilitySync.syncAbilities(player);
@@ -673,6 +684,10 @@ public final class AbilityAPI {
     }
 
     public static void activatePassive(ServerPlayer player, PassiveAbility passive, int level) {
+        turnOffRestOfExclusiveGroup(player, passive);
+        if (getData(player).isPassiveDisabled(passive)) {
+            return;
+        }
         removeAttributeGrants(player, passive);
         applyAttributeGrants(player, passive, level);
         try {
@@ -680,6 +695,43 @@ public final class AbilityAPI {
         } catch (RuntimeException exception) {
             PlayerAbilities.LOGGER.error("Ability {} threw in onActivated; skipping it", passive.getId(), exception);
         }
+    }
+
+    private static void turnOffRestOfExclusiveGroup(ServerPlayer player, Ability turnedOn) {
+        Optional<ResourceLocation> exclusiveGroup = AbilityConfigs.exclusiveGroup(turnedOn);
+        if (exclusiveGroup.isEmpty()) {
+            return;
+        }
+        AbilityData abilityData = getData(player);
+        for (Ability other : AbilityRegistry.ABILITIES) {
+            if (other != turnedOn && AbilityConfigs.exclusiveGroup(other).equals(exclusiveGroup)) {
+                removeEffect(player, other);
+                if (other instanceof PassiveAbility otherPassive && abilityData.getEffectiveLevelIgnoringDisabled(otherPassive) > 0) {
+                    setPassiveEnabled(player, otherPassive, false);
+                }
+            }
+        }
+    }
+
+    private static void applyStartingStateIfLocked(AbilityData abilityData, PassiveAbility passive) {
+        if (!AbilityConfigs.playerToggleable(passive)) {
+            abilityData.setPassiveDisabled(passive, isAnotherExclusiveGroupMemberOn(abilityData, passive));
+        }
+    }
+
+    private static boolean isAnotherExclusiveGroupMemberOn(AbilityData abilityData, Ability ability) {
+        Optional<ResourceLocation> exclusiveGroup = AbilityConfigs.exclusiveGroup(ability);
+        if (exclusiveGroup.isEmpty()) {
+            return false;
+        }
+        for (Ability other : AbilityRegistry.ABILITIES) {
+            if (other != ability && AbilityConfigs.exclusiveGroup(other).equals(exclusiveGroup)
+                    && (abilityData.getEffect(other).isPresent() || other instanceof PassiveAbility otherPassive
+                    && abilityData.getEffectiveLevel(otherPassive) > 0 && !abilityData.isPassiveDisabled(otherPassive))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public static void deactivatePassive(ServerPlayer player, PassiveAbility passive, int level) {

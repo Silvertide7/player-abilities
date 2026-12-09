@@ -33,7 +33,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
                             Optional<LeveledValue<Integer>> useTicks,
                             Optional<LeveledValue<Integer>> effectDurationTicks,
                             Optional<Integer> maxLevel,
-                            Optional<ResourceLocation> category,
+                            CategoryAndSwitchingConfig categoryAndSwitching,
                             Optional<PmmoUseRequirement> pmmoUseRequirement,
                             Optional<List<PmmoGrant>> pmmoGrants,
                             Optional<List<PuffishGrant>> puffishGrants,
@@ -50,6 +50,15 @@ public record AbilityConfig(Optional<Boolean> enabled,
                 LeveledValue.codec(Codec.intRange(1, Integer.MAX_VALUE)).optionalFieldOf("max_charges")
                         .forGetter(CooldownConfig::maxCharges)
         ).apply(instance, CooldownConfig::new));
+    }
+
+    public record CategoryAndSwitchingConfig(Optional<ResourceLocation> category, Optional<ResourceLocation> exclusiveGroup,
+                                             Optional<Boolean> playerToggleable) {
+        public static final MapCodec<CategoryAndSwitchingConfig> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                ResourceLocation.CODEC.optionalFieldOf("category").forGetter(CategoryAndSwitchingConfig::category),
+                ResourceLocation.CODEC.optionalFieldOf("exclusive_group").forGetter(CategoryAndSwitchingConfig::exclusiveGroup),
+                Codec.BOOL.optionalFieldOf("player_toggleable").forGetter(CategoryAndSwitchingConfig::playerToggleable)
+        ).apply(instance, CategoryAndSwitchingConfig::new));
     }
 
     public record PmmoUseRequirement(String skill, LeveledValue<Integer> level) {
@@ -197,7 +206,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
             LeveledValue.codec(Codec.INT).optionalFieldOf("use_ticks").forGetter(AbilityConfig::useTicks),
             LeveledValue.codec(Codec.INT).optionalFieldOf("effect_duration_ticks").forGetter(AbilityConfig::effectDurationTicks),
             Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("max_level").forGetter(AbilityConfig::maxLevel),
-            ResourceLocation.CODEC.optionalFieldOf("category").forGetter(AbilityConfig::category),
+            CategoryAndSwitchingConfig.MAP_CODEC.forGetter(AbilityConfig::categoryAndSwitching),
             PmmoUseRequirement.CODEC.optionalFieldOf("pmmo_use_requirement").forGetter(AbilityConfig::pmmoUseRequirement),
             PmmoGrant.CODEC.listOf().optionalFieldOf("pmmo_grants").forGetter(AbilityConfig::pmmoGrants),
             PuffishGrant.CODEC.listOf().optionalFieldOf("puffish_grants").forGetter(AbilityConfig::puffishGrants),

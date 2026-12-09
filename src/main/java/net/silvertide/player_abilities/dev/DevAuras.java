@@ -22,6 +22,10 @@ public final class DevAuras {
     static final Aura SELF_STOPPING_ENTER_LEAVE_RECORDING = new EnterLeaveRecordingAura(true);
     static final Aura SELF_REFRESHING = new SelfRefreshingAura();
     static final Aura THROWING = new ThrowingAura();
+    static final Aura IRON_STANCE = new StanceAura(0xB0B0B0);
+    static final Aura SWIFT_STANCE = new StanceAura(0x40E070);
+    static final Aura WAR_CRY = new StanceAura(0xFF6020);
+    static final Aura BERSERK_STANCE = new StanceAura(0xE02020);
     private static final int DREAD_DURATION_TICKS = 200;
 
     private DevAuras() {
@@ -39,6 +43,10 @@ public final class DevAuras {
             helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "self_refreshing"),
                     SELF_REFRESHING);
             helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "throwing"), THROWING);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "iron_stance"), IRON_STANCE);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "swift_stance"), SWIFT_STANCE);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "war_cry"), WAR_CRY);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "berserk_stance"), BERSERK_STANCE);
         });
     }
 

@@ -38,6 +38,10 @@ public abstract class Ability {
         return GENERAL_CATEGORY;
     }
 
+    public Optional<ResourceLocation> getExclusiveGroup() {
+        return Optional.empty();
+    }
+
     public List<AbilityConfig.PmmoGrant> getDefaultPmmoGrants() {
         return List.of();
     }

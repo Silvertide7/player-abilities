@@ -10,6 +10,7 @@ import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
 import net.silvertide.player_abilities.api.AbilityUseType;
+import net.silvertide.player_abilities.api.PlayerTriggers;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
 public final class DevAbilities {
@@ -52,6 +53,19 @@ public final class DevAbilities {
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "momentum_stride"),
                     new MomentumStrideAbility(momentum));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "dash"), new DashAbility());
+            StancePassiveAbility ironStance = new StancePassiveAbility(DevAuras.IRON_STANCE, true);
+            StancePassiveAbility berserkStance = new StancePassiveAbility(DevAuras.BERSERK_STANCE, false);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "iron_stance"), ironStance);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "swift_stance"),
+                    new StancePassiveAbility(DevAuras.SWIFT_STANCE, true));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "berserk_stance"), berserkStance);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "berserk_at_half_health"),
+                    new StanceSwitchAbility<>(PlayerTriggers.HEALTH_DROPPED,
+                            healthChange -> healthChange.droppedBelow(StanceSwitchAbility.HALF_HEALTH), berserkStance));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "iron_on_kill"),
+                    new StanceSwitchAbility<>(PlayerTriggers.KILL, killed -> true, ironStance));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "war_cry"),
+                    new WarCryAbility(DevAuras.WAR_CRY));
             registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
             registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
             registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);

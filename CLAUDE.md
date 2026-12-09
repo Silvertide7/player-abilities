@@ -81,6 +81,14 @@ A damage-absorbing pool an ability places on any living entity, separate from va
 
 Dev shields (`DevShields`: Ward, Fire Ward, Bulwark, Throwing) and `DevShieldGameTests` live in the dev package; in a dev client right-click lapis for Ward and magma cream for Fire Ward, on yourself or on a mob.
 
+### Exclusive groups
+
+Abilities that share an exclusive group (`Ability.getExclusiveGroup`, datapack `exclusive_group`) are never on together. `AbilityAPI.activatePassive` and `activateEffect` call `turnOffRestOfExclusiveGroup`, which ends the other members' effects (`removeEffect`) and toggles off the other held passives (`setPassiveEnabled(false)`). Abilities in a group should start whatever they keep running, such as an aura, in `onActivated` / `onEffectStart` and stop it in `onDeactivated` / `onEffectEnd`; the aura engine knows nothing about groups. `category`, `exclusive_group` and `player_toggleable` share the flattened `CategoryAndSwitchingConfig` map codec because `AbilityConfig` is at the 16-field limit.
+
+A passive with `isPlayerToggleable` false (datapack `player_toggleable`) can only be switched by code: `handleTogglePassive` drops the toggle packet and the Ability Book shows its state without a clickable switch. With an exclusive group this makes a stance; a `TriggeredAbility` whose `onTrigger` calls `setPassiveEnabled(player, stance, true)` switches into it. A locked passive gets its toggle reset by `applyStartingStateIfLocked` on first grant and when config re-enables it: off if another member of its group is on (a held, enabled passive or a running effect), otherwise on. The first stance granted is the starting one, and an old off flag never survives a revoke and regrant.
+
+Dev stances (`iron_stance`, `swift_stance`, the hand-locked `berserk_stance`, the `war_cry` active, and the `berserk_at_half_health` / `iron_on_kill` triggered switches) and `DevExclusiveGroupGameTests` live in the dev package.
+
 ### HUD status icons
 
 The HUD corner lists, above the selected-ability widget: active ability effects, ability indicators, the player's auras, and their absorb shields. Each is a small icon with an optional label.

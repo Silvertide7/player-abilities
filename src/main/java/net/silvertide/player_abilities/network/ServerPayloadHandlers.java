@@ -4,6 +4,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
+import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
 
@@ -54,6 +55,7 @@ public final class ServerPayloadHandlers {
         AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
         AbilityRegistry.getPassive(payload.abilityId())
                 .filter(abilityData::isGranted)
+                .filter(AbilityConfigs::playerToggleable)
                 .ifPresent(passive -> AbilityAPI.setPassiveEnabled(player, passive, abilityData.isPassiveDisabled(passive)));
     }
 

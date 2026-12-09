@@ -19,6 +19,7 @@
   "gui.player_abilities.tooltip_resource_consumed": "Costs %s %s",
   "gui.player_abilities.tooltip_resource_required": "Requires %s %s",
   "gui.player_abilities.tooltip_toggle_hint": "Click to toggle on or off",
+  "gui.player_abilities.tooltip_not_toggleable": "Switched by other abilities, not by hand",
   "gui.player_abilities.tooltip_unpin_hint": "Click to unpin from the ability wheel",
   "gui.player_abilities.wheel_pin_hint": "1-%s: move to pin slot  ·  Right-click: pin or unpin",
   "gui.player_abilities.wheel_pinned": "Pinned",

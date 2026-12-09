@@ -241,8 +241,9 @@ public final class AbilityBookScreen extends Screen {
         lines.add(Component.translatable(AbilityBookItem.kindTranslationKey(ability)).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
         lines.add(Component.literal(AbilityIcons.categoryLabel(AbilityConfigs.category(ability)))
                 .withStyle(ChatFormatting.AQUA).getVisualOrderText());
-        if (ability instanceof PassiveAbility) {
-            lines.add(Component.translatable("gui.player_abilities.tooltip_toggle_hint")
+        if (ability instanceof PassiveAbility passive) {
+            lines.add(Component.translatable(AbilityConfigs.playerToggleable(passive)
+                            ? "gui.player_abilities.tooltip_toggle_hint" : "gui.player_abilities.tooltip_not_toggleable")
                     .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
         }
         if (ability instanceof ActiveAbility active) {
@@ -322,7 +323,7 @@ public final class AbilityBookScreen extends Screen {
                 guiGraphics.drawString(font, status, rowRight - font.width(status), rowY + 4, STATUS_PENDING);
             }
         } else if (entry.ability() instanceof PassiveAbility passive) {
-            renderToggle(guiGraphics, passive, rowRight, rowY, hovered);
+            renderToggle(guiGraphics, passive, rowRight, rowY, hovered && AbilityConfigs.playerToggleable(passive));
         }
     }
 
@@ -383,7 +384,8 @@ public final class AbilityBookScreen extends Screen {
 
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
-        if (button == 0 && lastTooltipEntry != null && lastTooltipEntry.ability() instanceof PassiveAbility passive) {
+        if (button == 0 && lastTooltipEntry != null && lastTooltipEntry.ability() instanceof PassiveAbility passive
+                && AbilityConfigs.playerToggleable(passive)) {
             AbilityClientAPI.togglePassive(passive);
             return true;
         }

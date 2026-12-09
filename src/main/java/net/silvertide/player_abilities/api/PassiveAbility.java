@@ -9,6 +9,10 @@ public abstract class PassiveAbility extends Ability {
         return List.of();
     }
 
+    public boolean isPlayerToggleable() {
+        return true;
+    }
+
     public void onActivated(ServerPlayer player, int level) {
     }
 
