@@ -13,6 +13,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
+import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.data.RequirementProgress;
 
 import java.util.HashMap;
@@ -133,6 +134,13 @@ public final class AbilityIcons {
             text.append(' ');
         }
         text.append(part);
+    }
+
+    public static String cooldownStatus(Cooldown cooldown) {
+        String remaining = formatCooldown(cooldown.remainingTicks());
+        return cooldown.hasChargeAvailable()
+                ? cooldown.availableCharges() + "/" + cooldown.maxCharges() + " " + remaining
+                : remaining;
     }
 
     public static String formatCooldown(int ticks) {

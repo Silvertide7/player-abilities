@@ -6,6 +6,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
+import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
 import net.silvertide.player_abilities.api.ActiveAbility;
@@ -34,7 +35,7 @@ import java.util.stream.Collectors;
 
 public class AbilityData {
     public static final ResourceLocation CLIENT_SYNCED_SOURCE = PlayerAbilities.id("client_synced");
-    public static final int MAX_PINNED_ABILITIES = 8;
+    public static final int MAX_PINNED_ABILITIES = 9;
 
     public static final Codec<AbilityData> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.unboundedMap(ResourceLocation.CODEC, Codec.unboundedMap(ResourceLocation.CODEC, Codec.INT))
@@ -448,7 +449,19 @@ public class AbilityData {
     }
 
     public boolean isOnCooldown(GatedAbility ability) {
-        return cooldowns.containsKey(ability);
+        Cooldown recharging = cooldowns.get(ability);
+        return recharging != null && !recharging.hasChargeAvailable();
+    }
+
+    public int getAvailableCharges(GatedAbility ability) {
+        Cooldown recharging = cooldowns.get(ability);
+        return recharging != null ? recharging.availableCharges() : getMaxCharges(ability);
+    }
+
+    public int getMaxCharges(GatedAbility ability) {
+        Cooldown recharging = cooldowns.get(ability);
+        return recharging != null ? recharging.maxCharges()
+                : AbilityConfigs.maxCharges(ability, Math.max(AbilityAPI.MIN_LEVEL, getEffectiveLevel(ability)));
     }
 
     public Optional<Cooldown> getCooldown(GatedAbility ability) {
@@ -471,26 +484,33 @@ public class AbilityData {
         if (cooldowns.isEmpty()) {
             return List.of();
         }
-        List<GatedAbility> expired = null;
+        List<GatedAbility> becameUsable = null;
         Iterator<Map.Entry<GatedAbility, Cooldown>> entries = cooldowns.entrySet().iterator();
         while (entries.hasNext()) {
             Map.Entry<GatedAbility, Cooldown> entry = entries.next();
             Cooldown ticked = entry.getValue().decremented();
-            if (ticked.isExpired()) {
-                if (expired == null) {
-                    expired = new ArrayList<>();
+            if (!ticked.isExpired()) {
+                entry.setValue(ticked);
+                continue;
+            }
+            if (!ticked.hasChargeAvailable()) {
+                if (becameUsable == null) {
+                    becameUsable = new ArrayList<>();
                 }
-                expired.add(entry.getKey());
+                becameUsable.add(entry.getKey());
+            }
+            Cooldown recharged = ticked.withOneChargeRestoredAndTimerRestarted();
+            if (recharged.isFull()) {
                 entries.remove();
             } else {
-                entry.setValue(ticked);
+                entry.setValue(recharged);
             }
         }
-        if (expired == null) {
+        if (becameUsable == null) {
             return List.of();
         }
-        expired.sort(Comparator.comparing(Ability::getId));
-        return expired;
+        becameUsable.sort(Comparator.comparing(Ability::getId));
+        return becameUsable;
     }
 
     public int getResourceValue(Ability ability) {

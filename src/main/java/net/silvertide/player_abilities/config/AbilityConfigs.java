@@ -64,7 +64,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final String RESOURCE_COST_CONFIG_KEY = "resource_cost";
     private static final String RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY = "resource_attribute_grants";
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
-            "enabled", "cooldown_ticks", "kill_requirement", "damage_taken_requirement", "use_ticks",
+            "enabled", "cooldown_ticks", "max_charges", "kill_requirement", "damage_taken_requirement", "use_ticks",
             "effect_duration_ticks", "max_level", "category", "pmmo_use_requirement", "pmmo_grants",
             "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
@@ -168,7 +168,8 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
 
     private static void warnInapplicableKeys(Ability ability, AbilityConfig config) {
         if (!(ability instanceof GatedAbility)) {
-            warnInapplicable(ability, config.cooldownTicks(), "cooldown_ticks");
+            warnInapplicable(ability, config.cooldown().cooldownTicks(), "cooldown_ticks");
+            warnInapplicable(ability, config.cooldown().maxCharges(), "max_charges");
             warnInapplicable(ability, config.killRequirement(), "kill_requirement");
             warnInapplicable(ability, config.damageTakenRequirement(), "damage_taken_requirement");
             warnInapplicable(ability, config.effectDurationTicks(), "effect_duration_ticks");
@@ -310,9 +311,17 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
 
     public static int cooldownTicks(GatedAbility ability, int level) {
         AbilityConfig config = configs.get(ability);
-        return config != null && config.cooldownTicks().isPresent()
-                ? config.cooldownTicks().get().resolve(level)
+        return config != null && config.cooldown().cooldownTicks().isPresent()
+                ? config.cooldown().cooldownTicks().get().resolve(level)
                 : ability.getCooldownTicks(level);
+    }
+
+    public static int maxCharges(GatedAbility ability, int level) {
+        AbilityConfig config = configs.get(ability);
+        int maxCharges = config != null && config.cooldown().maxCharges().isPresent()
+                ? config.cooldown().maxCharges().get().resolve(level)
+                : ability.getMaxCharges(level);
+        return Math.max(1, maxCharges);
     }
 
     public static int killRequirement(GatedAbility ability, int level) {

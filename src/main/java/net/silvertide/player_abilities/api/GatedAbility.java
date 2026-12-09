@@ -8,6 +8,10 @@ import java.util.Optional;
 public abstract class GatedAbility extends Ability {
     public abstract int getCooldownTicks(int level);
 
+    public int getMaxCharges(int level) {
+        return 1;
+    }
+
     public int getKillRequirement(int level) {
         return 0;
     }

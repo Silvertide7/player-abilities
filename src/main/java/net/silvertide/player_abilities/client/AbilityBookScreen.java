@@ -83,7 +83,7 @@ public final class AbilityBookScreen extends Screen {
     private record TabButton(Tab tab, Component label, int leftX, int rightX) {
     }
 
-    private record StatusLine(long key, String text) {
+    private record StatusLine(long key, int availableCharges, String text) {
     }
 
     private sealed interface Row {
@@ -253,6 +253,11 @@ public final class AbilityBookScreen extends Screen {
             if (cooldownTicks > 0) {
                 lines.add(Component.translatable("gui.player_abilities.tooltip_cooldown",
                         AbilityIcons.formatCooldown(cooldownTicks)).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+                int maxCharges = AbilityConfigs.maxCharges(gated, level);
+                if (maxCharges > 1) {
+                    lines.add(Component.translatable("gui.player_abilities.tooltip_charges", maxCharges)
+                            .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+                }
             }
             int killRequirement = AbilityConfigs.killRequirement(gated, level);
             if (killRequirement > 0) {
@@ -352,11 +357,12 @@ public final class AbilityBookScreen extends Screen {
         int cooldownSeconds = cooldown == null ? 0 : Mth.ceil(cooldown.remainingTicks() / 20.0f);
         RequirementProgress progress = abilityData.getRequirementProgress(ability).orElse(null);
         long key = packStatusCacheKey(cooldownSeconds, progress);
+        int availableCharges = cooldown == null ? 0 : cooldown.availableCharges();
         StatusLine cached = statusCache.get(ability);
-        if (cached == null || cached.key() != key) {
+        if (cached == null || cached.key() != key || cached.availableCharges() != availableCharges) {
             StringBuilder status = new StringBuilder();
             if (cooldownSeconds > 0) {
-                status.append(AbilityIcons.formatCooldown(cooldown.remainingTicks()));
+                status.append(AbilityIcons.cooldownStatus(cooldown));
             }
             if (progress != null) {
                 String fragment = AbilityIcons.requirementFragment(progress,
@@ -369,7 +375,7 @@ public final class AbilityBookScreen extends Screen {
                     status.append(fragment);
                 }
             }
-            cached = new StatusLine(key, status.toString());
+            cached = new StatusLine(key, availableCharges, status.toString());
             statusCache.put(ability, cached);
         }
         return cached.text();

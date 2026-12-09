@@ -2,6 +2,7 @@ package net.silvertide.player_abilities.config;
 
 import com.mojang.datafixers.util.Either;
 import com.mojang.serialization.Codec;
+import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.DataResult;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
 import net.minecraft.core.Holder;
@@ -24,7 +25,7 @@ import java.util.Optional;
 import java.util.function.Function;
 
 public record AbilityConfig(Optional<Boolean> enabled,
-                            Optional<LeveledValue<Integer>> cooldownTicks,
+                            CooldownConfig cooldown,
                             Optional<LeveledValue<Integer>> killRequirement,
                             Optional<LeveledValue<Float>> damageTakenRequirement,
                             Optional<LeveledValue<Integer>> useTicks,
@@ -39,6 +40,15 @@ public record AbilityConfig(Optional<Boolean> enabled,
                             Optional<ResourceConfig> resource,
                             Optional<ResourceCostConfig> resourceCost,
                             Optional<List<ResourceAttributeGrantConfig>> resourceAttributeGrants) {
+
+    public record CooldownConfig(Optional<LeveledValue<Integer>> cooldownTicks,
+                                 Optional<LeveledValue<Integer>> maxCharges) {
+        public static final MapCodec<CooldownConfig> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                LeveledValue.codec(Codec.INT).optionalFieldOf("cooldown_ticks").forGetter(CooldownConfig::cooldownTicks),
+                LeveledValue.codec(Codec.intRange(1, Integer.MAX_VALUE)).optionalFieldOf("max_charges")
+                        .forGetter(CooldownConfig::maxCharges)
+        ).apply(instance, CooldownConfig::new));
+    }
 
     public record PmmoUseRequirement(String skill, LeveledValue<Integer> level) {
         public static final Codec<PmmoUseRequirement> CODEC = RecordCodecBuilder.create(instance -> instance.group(
@@ -173,7 +183,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
 
     public static final Codec<AbilityConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
             Codec.BOOL.optionalFieldOf("enabled").forGetter(AbilityConfig::enabled),
-            LeveledValue.codec(Codec.INT).optionalFieldOf("cooldown_ticks").forGetter(AbilityConfig::cooldownTicks),
+            CooldownConfig.MAP_CODEC.forGetter(AbilityConfig::cooldown),
             LeveledValue.codec(Codec.INT).optionalFieldOf("kill_requirement").forGetter(AbilityConfig::killRequirement),
             LeveledValue.codec(Codec.FLOAT).optionalFieldOf("damage_taken_requirement").forGetter(AbilityConfig::damageTakenRequirement),
             LeveledValue.codec(Codec.INT).optionalFieldOf("use_ticks").forGetter(AbilityConfig::useTicks),

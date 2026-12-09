@@ -101,6 +101,8 @@ public final class AbilityAPI {
         }
         if (effectiveAfter == 0) {
             hideIndicator(player, ability);
+        } else if (ability instanceof GatedAbility gated) {
+            applyLevelToRecharge(player, abilityData, gated, effectiveAfter);
         }
         if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
             if (effectiveBefore > 0) {
@@ -122,9 +124,9 @@ public final class AbilityAPI {
             }
         }
         if (ability instanceof GatedAbility gated && effectiveAfter == 0) {
-            if (abilityData.isOnCooldown(gated)) {
+            if (abilityData.getCooldown(gated).isPresent()) {
                 abilityData.removeCooldown(gated);
-                AbilitySync.syncCooldown(player, gated, new Cooldown(0, 0));
+                AbilitySync.syncCooldown(player, gated, Cooldown.CLEARED);
             }
             if (abilityData.getRequirementProgress(gated).isPresent()) {
                 abilityData.removeRequirementProgress(gated);
@@ -218,7 +220,7 @@ public final class AbilityAPI {
             applyDeclaredEffects(player, ability, level);
             payDeclaredResourceCost(player, ability, level);
             if (!abilityData.isOnCooldown(ability)) {
-                applyCompletionCooldown(player, abilityData, ability, level);
+                spendCharge(player, abilityData, ability, level);
             }
             resetRequirementProgress(player, abilityData, ability, level);
             NeoForge.EVENT_BUS.post(new AbilityPerformedEvent(player, ability, level));
@@ -236,8 +238,8 @@ public final class AbilityAPI {
 
     public static void serverTick(ServerPlayer player) {
         AbilityData abilityData = getData(player);
-        for (GatedAbility expired : abilityData.tickCooldowns()) {
-            announceReadyIfUsable(player, abilityData, expired);
+        for (GatedAbility becameUsable : abilityData.tickCooldowns()) {
+            announceReadyIfUsable(player, abilityData, becameUsable);
         }
         tickActiveUse(player, abilityData);
         tickEffects(player, abilityData);
@@ -347,7 +349,7 @@ public final class AbilityAPI {
             applyDeclaredEffects(player, use.getAbility(), use.getLevel());
             payDeclaredResourceCost(player, use.getAbility(), use.getLevel());
             if (!abilityData.isOnCooldown(use.getAbility())) {
-                applyCompletionCooldown(player, abilityData, use.getAbility(), use.getLevel());
+                spendCharge(player, abilityData, use.getAbility(), use.getLevel());
             }
             resetRequirementProgress(player, abilityData, use.getAbility(), use.getLevel());
             NeoForge.EVENT_BUS.post(new AbilityPerformedEvent(player, use.getAbility(), use.getLevel()));
@@ -355,7 +357,8 @@ public final class AbilityAPI {
     }
 
     private static void resetRequirementProgress(ServerPlayer player, AbilityData abilityData, GatedAbility ability, int level) {
-        if (player.isCreative()) {
+        boolean hasChargesLeft = abilityData.getMaxCharges(ability) > 1 && abilityData.getAvailableCharges(ability) > 0;
+        if (player.isCreative() || hasChargesLeft) {
             return;
         }
         boolean hadProgress = abilityData.getRequirementProgress(ability).isPresent();
@@ -573,11 +576,12 @@ public final class AbilityAPI {
         applyDeclaredEffects(player, ability, level);
         payDeclaredResourceCost(player, ability, level);
         if (!abilityData.isOnCooldown(ability)) {
-            applyCompletionCooldown(player, abilityData, ability, level);
+            spendCharge(player, abilityData, ability, level);
         }
         resetRequirementProgress(player, abilityData, ability, level);
-        int cooldownTicks = abilityData.getCooldown(ability).map(Cooldown::totalTicks).orElse(0);
-        AbilitySync.syncTriggered(player, ability, cooldownTicks);
+        int lockedOutTicks = abilityData.isOnCooldown(ability)
+                ? abilityData.getCooldown(ability).map(Cooldown::remainingTicks).orElse(0) : 0;
+        AbilitySync.syncTriggered(player, ability, lockedOutTicks);
         NeoForge.EVENT_BUS.post(new AbilityPerformedEvent(player, ability, level));
         return true;
     }
@@ -721,30 +725,88 @@ public final class AbilityAPI {
         AbilityAttributeModifiers.removeAll(player, passive, PASSIVE_MODIFIER_KIND);
     }
 
-    private static void applyCompletionCooldown(ServerPlayer player, AbilityData abilityData, GatedAbility ability, int level) {
+    private static void spendCharge(ServerPlayer player, AbilityData abilityData, GatedAbility ability, int level) {
         if (player.isCreative()) {
             return;
         }
-        int cooldownTicks = applyCooldownAttribute(player, AbilityConfigs.cooldownTicks(ability, level));
-        if (cooldownTicks > 0) {
-            Cooldown cooldown = new Cooldown(cooldownTicks, cooldownTicks);
-            abilityData.setCooldown(ability, cooldown);
-            AbilitySync.syncCooldown(player, ability, cooldown);
+        int rechargeTicks = rechargeTicks(player, ability, level);
+        if (rechargeTicks <= 0) {
+            return;
         }
+        int maxCharges = AbilityConfigs.maxCharges(ability, level);
+        Cooldown afterSpending = abilityData.getCooldown(ability)
+                .map(recharging -> recharging.withLimits(maxCharges, rechargeTicks).withOneChargeSpent())
+                .orElseGet(() -> Cooldown.afterFirstChargeSpent(rechargeTicks, maxCharges));
+        abilityData.setCooldown(ability, afterSpending);
+        AbilitySync.syncCooldown(player, ability, afterSpending);
+    }
+
+    private static int rechargeTicks(ServerPlayer player, GatedAbility ability, int level) {
+        return applyCooldownAttribute(player, AbilityConfigs.cooldownTicks(ability, level));
+    }
+
+    private static void applyLevelToRecharge(ServerPlayer player, AbilityData abilityData, GatedAbility ability,
+                                             int level) {
+        abilityData.getCooldown(ability).ifPresent(recharging -> {
+            int rechargeTicks = rechargeTicks(player, ability, level);
+            Cooldown updated = recharging.withLimits(AbilityConfigs.maxCharges(ability, level),
+                    rechargeTicks > 0 ? rechargeTicks : recharging.rechargeTicks());
+            if (updated.isFull()) {
+                abilityData.removeCooldown(ability);
+                AbilitySync.syncCooldown(player, ability, Cooldown.CLEARED);
+            } else {
+                abilityData.setCooldown(ability, updated);
+                AbilitySync.syncCooldown(player, ability, updated);
+            }
+        });
     }
 
     public static void setCooldown(ServerPlayer player, GatedAbility ability, int ticks) {
         AbilityData abilityData = getData(player);
         int adjustedTicks = applyCooldownAttribute(player, ticks);
         if (adjustedTicks > 0) {
-            Cooldown cooldown = new Cooldown(adjustedTicks, adjustedTicks);
-            abilityData.setCooldown(ability, cooldown);
-            AbilitySync.syncCooldown(player, ability, cooldown);
-        } else if (abilityData.isOnCooldown(ability)) {
+            int level = Math.max(MIN_LEVEL, abilityData.getEffectiveLevel(ability));
+            int defaultRechargeTicks = rechargeTicks(player, ability, level);
+            Cooldown lockedOut = Cooldown.lockedOut(adjustedTicks, AbilityConfigs.maxCharges(ability, level),
+                    defaultRechargeTicks > 0 ? defaultRechargeTicks : adjustedTicks);
+            abilityData.setCooldown(ability, lockedOut);
+            AbilitySync.syncCooldown(player, ability, lockedOut);
+        } else if (abilityData.getCooldown(ability).isPresent()) {
+            boolean wasLockedOut = abilityData.isOnCooldown(ability);
             abilityData.removeCooldown(ability);
-            AbilitySync.syncCooldown(player, ability, new Cooldown(0, 0));
+            AbilitySync.syncCooldown(player, ability, Cooldown.CLEARED);
+            if (wasLockedOut) {
+                announceReadyIfUsable(player, abilityData, ability);
+            }
+        }
+    }
+
+    public static void addCharges(ServerPlayer player, GatedAbility ability, int amount) {
+        AbilityData abilityData = getData(player);
+        Optional<Cooldown> recharging = abilityData.getCooldown(ability);
+        if (amount <= 0 || recharging.isEmpty()) {
+            return;
+        }
+        boolean wasLockedOut = !recharging.get().hasChargeAvailable();
+        Cooldown refunded = recharging.get().withChargesAdded(amount);
+        if (refunded.isFull()) {
+            abilityData.removeCooldown(ability);
+            AbilitySync.syncCooldown(player, ability, Cooldown.CLEARED);
+        } else {
+            abilityData.setCooldown(ability, refunded);
+            AbilitySync.syncCooldown(player, ability, refunded);
+        }
+        if (wasLockedOut) {
             announceReadyIfUsable(player, abilityData, ability);
         }
+    }
+
+    public static int getCharges(Player player, GatedAbility ability) {
+        return getData(player).getAvailableCharges(ability);
+    }
+
+    public static int getMaxCharges(Player player, GatedAbility ability) {
+        return getData(player).getMaxCharges(ability);
     }
 
     public static void reduceCooldown(ServerPlayer player, GatedAbility ability, int ticks) {

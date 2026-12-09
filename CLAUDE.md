@@ -20,6 +20,18 @@ Always-on abilities that work like tags on the player: if the player has the pas
 
 A third kind: fire automatically on a condition (e.g. drop below half health → heal), then go on an internal cooldown before they can fire again. Not yet designed — see the TODO in `claude_reference/backend_data_design.md`.
 
+### Ability charges
+
+A gated ability can hold several uses that recharge one at a time. `GatedAbility.getMaxCharges(level)` (default 1), datapack `max_charges`.
+
+- **Model**: the `Cooldown` record carries `availableCharges` and `maxCharges`. An entry exists while at least one charge is recharging. `isOnCooldown` means "no charges available", not "has an entry"; use `getCooldown(...).isPresent()` for the latter. One timer recharges one charge, then restarts until full.
+- **Spending**: the engine's `spendCharge` replaces the old "start the cooldown" step. A running recharge is not restarted. Each spend and each level change re-reads max charges and the per-charge recharge time (`rechargeTicks`, which includes the cooldown attribute), so a lockout or an old level never sticks. Kill/damage requirements reset only when the last charge is spent.
+- **API**: `setCooldown` locks out every charge (and `setCooldown(0)` refills); `reduceCooldown` shortens the charge recharging; `addCharges`, `getCharges`, `getMaxCharges`.
+- **Config**: `AbilityConfig` was at the 16-field `RecordCodecBuilder` limit, so `cooldown_ticks` and `max_charges` live in the flattened `CooldownConfig` map codec. Group new keys the same way.
+- **Compatibility**: one-charge abilities and saves from before charges behave exactly as before (`charges` and `max_charges` are optional in the saved cooldown).
+
+Dev ability `dash` (3 charges) and `DevChargeGameTests` live in the dev package.
+
 ### Marks
 
 Status effects that abilities place on any living entity (hunter's mark, marked for death), separate from abilities themselves. Several marks coexist on one target. Everything goes through `api/mark/MarkAPI`; a mark type subclasses `api/mark/Mark` and is registered in the `player_abilities:marks` registry (`MarkRegistry.MARKS`).

@@ -8,6 +8,7 @@ import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import net.silvertide.player_abilities.PlayerAbilities;
+import net.silvertide.player_abilities.data.AbilityData;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.List;
@@ -25,7 +26,7 @@ public final class AbilityKeyMappings {
     public static final KeyMapping BOOK = new KeyMapping("key.player_abilities.book",
             KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_N, CATEGORY);
 
-    public static final List<KeyMapping> QUICK_CAST = IntStream.rangeClosed(1, 4)
+    public static final List<KeyMapping> QUICK_CAST = IntStream.rangeClosed(1, AbilityData.MAX_PINNED_ABILITIES)
             .mapToObj(pinSlot -> new KeyMapping("key.player_abilities.quick_cast_" + pinSlot,
                     KeyConflictContext.IN_GAME, InputConstants.Type.KEYSYM, InputConstants.UNKNOWN.getValue(), CATEGORY))
             .toList();

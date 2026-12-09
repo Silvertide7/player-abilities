@@ -45,6 +45,8 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final int CELL_BACKGROUND = 0x90101018;
     private static final int CELL_BORDER = 0xB04A4A5A;
     private static final int COOLDOWN_OVERLAY = 0xC0202028;
+    private static final int RECHARGE_BAR_HEIGHT = 2;
+    private static final int RECHARGE_BAR_FILL = 0xE050C8B4;
     private static final int CONTEXTUAL_TICKS = 300;
     private static final int USE_BAR_BACKGROUND = 0x90101018;
     private static final int USE_BAR_FILL = 0xE050C8B4;
@@ -59,9 +61,9 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final float STATUS_SLIDE_PIXELS_PER_MILLISECOND = 0.12f;
     private static final int STATUS_LINE_OFFSET = 10;
     private static final int READY_NOTICE_COLOR = 0xFF66DD66;
-    private static final int QUICK_CAST_CELL_SIZE = 18;
-    private static final int QUICK_CAST_ICON_SIZE = 16;
-    private static final int QUICK_CAST_CELL_GAP = 3;
+    private static final int QUICK_CAST_CELL_SIZE = 14;
+    private static final int QUICK_CAST_ICON_SIZE = 12;
+    private static final int QUICK_CAST_CELL_GAP = 2;
     private static final float QUICK_CAST_TEXT_SCALE = 0.7f;
     private static final float TEXT_ABOVE_ICONS_Z = 200.0f;
     private static final int QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE = (int) (QUICK_CAST_CELL_SIZE / QUICK_CAST_TEXT_SCALE);
@@ -73,6 +75,8 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private AbilityClientConfig.HudPosition lastStatusSlidePosition;
     private int lastStatusSlideGuiHeight;
     private int lastCooldownSeconds = -1;
+    private int lastCooldownCharges = -1;
+    private int lastCooldownMaxCharges = -1;
     private String lastCooldownText = "";
     private int lastUseHalfSeconds = -1;
     private String lastUseText = "";
@@ -158,6 +162,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             if (showBareIcon) {
                 renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
                 renderCooldownShade(guiGraphics, abilityData.getCooldown(ability), cellX, cellY, CELL_SIZE);
+                renderChargeCount(guiGraphics, minecraft, abilityData, ability, cellX, cellY, CELL_SIZE);
             }
             return;
         }
@@ -219,9 +224,31 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         cooldown.ifPresent(activeCooldown -> {
             float remainingFraction = activeCooldown.totalTicks() <= 0 ? 0.0f
                     : (float) activeCooldown.remainingTicks() / activeCooldown.totalTicks();
+            if (activeCooldown.hasChargeAvailable()) {
+                int rechargedWidth = Mth.floor(cellSize * (1.0f - remainingFraction));
+                guiGraphics.fill(cellX, cellY + cellSize - RECHARGE_BAR_HEIGHT, cellX + cellSize, cellY + cellSize,
+                        COOLDOWN_OVERLAY);
+                guiGraphics.fill(cellX, cellY + cellSize - RECHARGE_BAR_HEIGHT, cellX + rechargedWidth, cellY + cellSize,
+                        RECHARGE_BAR_FILL);
+                return;
+            }
             int overlayHeight = Mth.ceil(cellSize * remainingFraction);
             guiGraphics.fill(cellX, cellY + cellSize - overlayHeight, cellX + cellSize, cellY + cellSize, COOLDOWN_OVERLAY);
         });
+    }
+
+    private void renderChargeCount(GuiGraphics guiGraphics, Minecraft minecraft, AbilityData abilityData,
+                                   ActiveAbility ability, int cellX, int cellY, int cellSize) {
+        if (abilityData.getMaxCharges(ability) <= 1 || abilityData.isOnCooldown(ability)) {
+            return;
+        }
+        String chargeCount = String.valueOf(abilityData.getAvailableCharges(ability));
+        float countTop = cellY + cellSize - RECHARGE_BAR_HEIGHT - minecraft.font.lineHeight * QUICK_CAST_TEXT_SCALE;
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(cellX + 1, countTop, TEXT_ABOVE_ICONS_Z);
+        guiGraphics.pose().scale(QUICK_CAST_TEXT_SCALE, QUICK_CAST_TEXT_SCALE, 1.0f);
+        guiGraphics.drawString(minecraft.font, chargeCount, 0, 0, TEXT_PRIMARY);
+        guiGraphics.pose().popPose();
     }
 
     private void refreshQuickCastCellsOncePerTick(LocalPlayer player, AbilityData abilityData) {
@@ -282,10 +309,12 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         AbilityIcons.render(guiGraphics, minecraft.font, cell.ability(), cellX + iconInset, cellY + iconInset, QUICK_CAST_ICON_SIZE);
         Optional<Cooldown> cooldown = abilityData.getCooldown(cell.ability());
         renderCooldownShade(guiGraphics, cooldown, cellX, cellY, QUICK_CAST_CELL_SIZE);
+        renderChargeCount(guiGraphics, minecraft, abilityData, cell.ability(), cellX, cellY,
+                QUICK_CAST_CELL_SIZE);
         guiGraphics.pose().pushPose();
         guiGraphics.pose().translate(cellX, cellY, TEXT_ABOVE_ICONS_Z);
         guiGraphics.pose().scale(QUICK_CAST_TEXT_SCALE, QUICK_CAST_TEXT_SCALE, 1.0f);
-        if (cooldown.isPresent()) {
+        if (cooldown.isPresent() && !cooldown.get().hasChargeAvailable()) {
             String secondsText = quickCastSecondsText(cellIndex, cooldown.get());
             guiGraphics.drawString(minecraft.font, secondsText,
                     (QUICK_CAST_CELL_SIZE_AT_TEXT_SCALE - minecraft.font.width(secondsText)) / 2, 2, TEXT_PRIMARY);
@@ -310,6 +339,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
         Optional<Cooldown> cooldown = abilityData.getCooldown(ability);
         renderCooldownShade(guiGraphics, cooldown, cellX, cellY, CELL_SIZE);
+        renderChargeCount(guiGraphics, minecraft, abilityData, ability, cellX, cellY, CELL_SIZE);
         int textAnchorX = rightSide ? cellX - 4 : cellX + CELL_SIZE + 4;
         String requirementsText = requirementsText(abilityData, ability);
         guiGraphics.pose().pushPose();
@@ -372,9 +402,13 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
 
     private String cooldownText(Cooldown cooldown) {
         int seconds = (cooldown.remainingTicks() + 19) / 20;
-        if (seconds != lastCooldownSeconds) {
+        boolean chargesChanged = cooldown.availableCharges() != lastCooldownCharges
+                || cooldown.maxCharges() != lastCooldownMaxCharges;
+        if (seconds != lastCooldownSeconds || chargesChanged) {
             lastCooldownSeconds = seconds;
-            lastCooldownText = AbilityIcons.formatCooldown(cooldown.remainingTicks());
+            lastCooldownCharges = cooldown.availableCharges();
+            lastCooldownMaxCharges = cooldown.maxCharges();
+            lastCooldownText = AbilityIcons.cooldownStatus(cooldown);
         }
         return lastCooldownText;
     }

@@ -49,6 +49,7 @@ public final class DevAbilities {
                     new FervorReleaseAbility(fervor));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "momentum"),
                     new MomentumAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "dash"), new DashAbility());
             registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
             registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
             registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);

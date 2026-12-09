@@ -56,8 +56,9 @@ public final class AbilityNotifications {
 
     public static void onTriggeredActivated(GatedAbility ability, int cooldownTicks) {
         Component title = Component.translatable("hud.player_abilities.triggered_activated", AbilityIcons.name(ability));
-        Component subtitle = Component.translatable("hud.player_abilities.cooldown_duration",
-                AbilityIcons.formatCooldown(cooldownTicks));
+        Component subtitle = cooldownTicks > 0
+                ? Component.translatable("hud.player_abilities.cooldown_duration", AbilityIcons.formatCooldown(cooldownTicks))
+                : Component.empty();
         ACTIVATED_NOTICES.add(new Notice(ability, title, subtitle, ACTIVATED_DISPLAY_TICKS));
     }
 
