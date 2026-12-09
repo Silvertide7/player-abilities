@@ -77,7 +77,18 @@ public final class AbilityResources {
             AbilityResourceState state = abilityData.getResourceState(ability);
             Optional<AbilityResource> resource = configuredResource(ability, level);
             if (state != null && resource.isPresent()) {
-                ResourceAttributeModifiers.refresh(player, ability, state, level, state.getValue(), resource.get().maxValue());
+                ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), resource.get().maxValue());
+            }
+        }
+    }
+
+    public static void refreshGrantsReadingOtherResources(ServerPlayer player, Ability reader) {
+        AbilityData abilityData = getData(player);
+        for (Ability holder : ResourceAttributeModifiers.otherHoldersReadBy(reader)) {
+            AbilityResourceState state = abilityData.getResourceState(holder);
+            Optional<AbilityResource> resource = configuredResource(holder, holderLevel(abilityData, holder));
+            if (state != null && resource.isPresent()) {
+                ResourceAttributeModifiers.refresh(player, holder, state, state.getValue(), resource.get().maxValue());
             }
         }
     }
@@ -158,7 +169,7 @@ public final class AbilityResources {
         }
         AbilitySync.syncResource(player, ability, state);
         if (newValue != oldValue || levelChanged) {
-            ResourceAttributeModifiers.refresh(player, ability, state, level, newValue, resource.maxValue());
+            ResourceAttributeModifiers.refresh(player, ability, state, newValue, resource.maxValue());
             notifyChanged(player, ability, level, oldValue, newValue);
         }
     }
@@ -180,6 +191,10 @@ public final class AbilityResources {
             storeValue(player, abilityData, ability, level, resource.get(),
                     clampToMaxValue(resource.get(), currentValue - 1L), false);
         }
+    }
+
+    static int activeLevel(Player player, Ability ability) {
+        return holderLevel(getData(player), ability);
     }
 
     private static int holderLevel(AbilityData abilityData, Ability ability) {

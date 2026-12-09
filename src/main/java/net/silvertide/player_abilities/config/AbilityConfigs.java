@@ -71,7 +71,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
             RESOURCE_CONFIG_KEY, Set.of("max_value", "hold_ticks", "decay_interval_ticks"),
             RESOURCE_COST_CONFIG_KEY, Set.of("required", "consumed"),
-            RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY, Set.of("attribute", "operation", "threshold", "amount", "amount_at_max"));
+            RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY, Set.of("attribute", "operation", "threshold", "amount", "amount_at_max", RESOURCE_CONFIG_KEY));
 
     @Override
     protected void apply(Map<ResourceLocation, JsonElement> rawEntries, ResourceManager resourceManager, ProfilerFiller profiler) {
@@ -100,6 +100,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                             "Skipping malformed player_abilities config for {}: {}", abilityId, error))
                     .ifPresent(config -> {
                         warnInapplicableKeys(ability, config);
+                        logUnknownResourceAttributeGrantHolders(ability, config);
                         parsed.put(ability, config);
                     });
         });
@@ -124,7 +125,9 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static void warnUnusableResourceAttributeGrants() {
         AttributeSupplier playerAttributes = DefaultAttributes.getSupplier(EntityType.PLAYER);
         for (Ability ability : AbilityRegistry.ABILITIES) {
+            logGrantsReadingUnregisteredAbilities(ability);
             Set<Holder<Attribute>> warnedMissingAttributes = new HashSet<>();
+            Set<Ability> warnedHoldersWithoutResource = new HashSet<>();
             for (int level = AbilityAPI.MIN_LEVEL; level <= maxLevel(ability); level++) {
                 Optional<AbilityResource> resource = resource(ability, level);
                 for (ResourceAttributeGrant grant : resourceAttributeGrants(ability, level)) {
@@ -132,7 +135,12 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                         PlayerAbilities.LOGGER.warn("Ability {} grants attribute {} from its resource, but players do not have that attribute",
                                 ability.getId(), grant.attribute().getRegisteredName());
                     }
-                    if (resource.isPresent() && grant.threshold().flatValue() > resource.get().maxValue()) {
+                    Ability holder = grant.readsResourceOf(ability);
+                    if (holder != ability && !declaresResourceAtAnyLevel(holder) && warnedHoldersWithoutResource.add(holder)) {
+                        PlayerAbilities.LOGGER.warn("Ability {} has resource attribute grants reading the resource of {}, which declares no resource, so they never apply",
+                                ability.getId(), holder.getId());
+                    }
+                    if (holder == ability && resource.isPresent() && grant.threshold().flatValue() > resource.get().maxValue()) {
                         PlayerAbilities.LOGGER.warn("Ability {} at level {} grants {} from {} resource points, above its max of {}, so it never applies",
                                 ability.getId(), level, grant.attribute().getRegisteredName(),
                                 grant.threshold().flatValue(), resource.get().maxValue());
@@ -142,9 +150,30 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
     }
 
+    private static void logGrantsReadingUnregisteredAbilities(Ability ability) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.resourceAttributeGrants().isPresent()) {
+            return;
+        }
+        for (int level = AbilityAPI.MIN_LEVEL; level <= maxLevel(ability); level++) {
+            try {
+                if (ability.getResourceAttributeGrants(level).stream()
+                        .anyMatch(grant -> grant.readsResourceOf(ability).getId() == null)) {
+                    PlayerAbilities.LOGGER.error("Ability {} declares a resource attribute grant reading the resource of an unregistered ability; ignoring that grant",
+                            ability.getId());
+                    return;
+                }
+            } catch (RuntimeException exception) {
+                return;
+            }
+        }
+    }
+
     private static List<ResourceAttributeGrant> declaredResourceAttributeGrants(Ability ability, int level) {
         try {
-            return ability.getResourceAttributeGrants(level);
+            return ability.getResourceAttributeGrants(level).stream()
+                    .filter(grant -> grant.readsResourceOf(ability).getId() != null)
+                    .toList();
         } catch (RuntimeException exception) {
             PlayerAbilities.LOGGER.error("Ability {} threw in getResourceAttributeGrants; treating it as having none",
                     ability.getId(), exception);
@@ -184,11 +213,23 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         if (!declaresResourceAtAnyLevel(ability)) {
             warnInapplicable(ability, config.resource(), RESOURCE_CONFIG_KEY);
-            warnInapplicable(ability, config.resourceAttributeGrants(), RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
+            if (config.resourceAttributeGrants().orElse(List.of()).stream().anyMatch(grant -> grant.resource().filter(resourceId -> !resourceId.equals(ability.getId())).isEmpty())) {
+                PlayerAbilities.LOGGER.warn("player_abilities config for {} has '{}' entries reading its own resource, which have no effect because it declares no resource",
+                        ability.getId(), RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
+            }
         }
         if (!(ability instanceof GatedAbility gated) || resourceCostHoldersAtAnyLevel(gated).isEmpty()) {
             warnInapplicable(ability, config.resourceCost(), RESOURCE_COST_CONFIG_KEY);
         }
+    }
+
+    private static void logUnknownResourceAttributeGrantHolders(Ability ability, AbilityConfig config) {
+        config.resourceAttributeGrants().orElse(List.of()).stream()
+                .flatMap(grant -> grant.resource().stream())
+                .filter(resourceId -> !AbilityRegistry.ABILITIES.containsKey(resourceId))
+                .forEach(resourceId -> PlayerAbilities.LOGGER.error(
+                        "player_abilities config for {} has a resource attribute grant reading the resource of unknown ability {}; ignoring that grant",
+                        ability.getId(), resourceId));
     }
 
     private static Set<Ability> resourceCostHoldersAtAnyLevel(GatedAbility ability) {
@@ -362,7 +403,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     public static List<ResourceAttributeGrant> resourceAttributeGrants(Ability ability, int level) {
         AbilityConfig config = configs.get(ability);
         return config != null && config.resourceAttributeGrants().isPresent()
-                ? config.resourceAttributeGrants().get().stream().map(grantConfig -> grantConfig.resolve(level)).toList()
+                ? config.resourceAttributeGrants().get().stream().flatMap(grantConfig -> grantConfig.resolve(level).stream()).toList()
                 : declaredResourceAttributeGrants(ability, level);
     }
 

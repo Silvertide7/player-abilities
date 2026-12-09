@@ -33,6 +33,8 @@
   "ability.player_abilities_dev.fervor_release.description": "Needs a quarter of max Fervor (20 before its datapack config). Spends all of it and heals more the more was spent.",
   "ability.player_abilities_dev.momentum": "Momentum",
   "ability.player_abilities_dev.momentum.description": "Test resource with attribute grants. From 5 pips you move 10% faster, rising to 30% at 10; at full you also step up half a block. Fill it with /playerabilities resource set.",
+  "ability.player_abilities_dev.momentum_stride": "Momentum Stride",
+  "ability.player_abilities_dev.momentum_stride.description": "Test of a grant that reads another ability's resource. Each pip of Momentum makes you faster, from 2% at 1 pip to 20% at 10.",
   "message.player_abilities_dev.steady_hand_needs_footing": "You must be crouched on solid ground.",
   "ability_category.player_abilities_dev.rogue": "Rogue",
   "ability.player_abilities_dev.test_backstab": "Backstab",

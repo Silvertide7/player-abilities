@@ -138,6 +138,7 @@ public final class AbilityAPI {
         } else {
             AbilityResources.reclampToLevel(player, ability, effectiveAfter);
         }
+        AbilityResources.refreshGrantsReadingOtherResources(player, ability);
         AbilitySync.syncAbilities(player);
     }
 
@@ -665,6 +666,7 @@ public final class AbilityAPI {
                 deactivatePassive(player, passive, level);
                 AbilityResources.clear(player, passive);
             }
+            AbilityResources.refreshGrantsReadingOtherResources(player, passive);
         }
         AbilitySync.syncAbilities(player);
         return true;

@@ -12,6 +12,8 @@ import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.silvertide.player_abilities.api.Ability;
+import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceAmount;
 import net.silvertide.player_abilities.api.AbilityResourceCost;
@@ -161,7 +163,8 @@ public record AbilityConfig(Optional<Boolean> enabled,
     public record ResourceAttributeGrantConfig(Holder<Attribute> attribute, AttributeModifier.Operation operation,
                                                LeveledValue<AbilityResourceAmount> threshold,
                                                LeveledValue<Double> amount,
-                                               Optional<LeveledValue<Double>> amountAtMax) {
+                                               Optional<LeveledValue<Double>> amountAtMax,
+                                               Optional<ResourceLocation> resource) {
         private static final Codec<Double> FINITE_DOUBLE = Codec.DOUBLE.validate(amount -> Double.isFinite(amount)
                 ? DataResult.success(amount)
                 : DataResult.error(() -> "Resource attribute grant amount must be a finite number, got " + amount));
@@ -171,13 +174,18 @@ public record AbilityConfig(Optional<Boolean> enabled,
                 AttributeModifier.Operation.CODEC.fieldOf("operation").forGetter(ResourceAttributeGrantConfig::operation),
                 LeveledValue.codec(ResourceCostConfig.AMOUNT_CODEC).fieldOf("threshold").forGetter(ResourceAttributeGrantConfig::threshold),
                 LeveledValue.codec(FINITE_DOUBLE).fieldOf("amount").forGetter(ResourceAttributeGrantConfig::amount),
-                LeveledValue.codec(FINITE_DOUBLE).optionalFieldOf("amount_at_max").forGetter(ResourceAttributeGrantConfig::amountAtMax)
+                LeveledValue.codec(FINITE_DOUBLE).optionalFieldOf("amount_at_max").forGetter(ResourceAttributeGrantConfig::amountAtMax),
+                ResourceLocation.CODEC.optionalFieldOf("resource").forGetter(ResourceAttributeGrantConfig::resource)
         ).apply(instance, ResourceAttributeGrantConfig::new));
 
-        public ResourceAttributeGrant resolve(int level) {
+        public Optional<ResourceAttributeGrant> resolve(int level) {
+            Optional<Ability> resourceHolder = resource.map(AbilityRegistry.ABILITIES::get);
+            if (resource.isPresent() && resourceHolder.isEmpty()) {
+                return Optional.empty();
+            }
             double amountAtThreshold = amount.resolve(level);
-            return new ResourceAttributeGrant(attribute, operation, threshold.resolve(level), amountAtThreshold,
-                    amountAtMax.map(leveled -> leveled.resolve(level)).orElse(amountAtThreshold));
+            return Optional.of(new ResourceAttributeGrant(attribute, operation, threshold.resolve(level), amountAtThreshold,
+                    amountAtMax.map(leveled -> leveled.resolve(level)).orElse(amountAtThreshold), resourceHolder));
         }
     }
 
