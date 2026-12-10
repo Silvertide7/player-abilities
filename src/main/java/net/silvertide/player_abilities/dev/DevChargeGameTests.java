@@ -42,6 +42,7 @@ public final class DevChargeGameTests {
 
     private static void tick(ServerPlayer player, int ticks) {
         for (int tick = 0; tick < ticks; tick++) {
+            player.tickCount++;
             AbilityAPI.serverTick(player);
         }
     }

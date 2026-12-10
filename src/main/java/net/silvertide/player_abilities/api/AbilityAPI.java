@@ -42,7 +42,7 @@ public final class AbilityAPI {
     public static final int MIN_LEVEL = 1;
     private static final String PASSIVE_MODIFIER_KIND = "passive";
     private static final double STATIONARY_USE_MAX_DRIFT_SQ = 0.25;
-    private static final int CHARGE_LIMIT_REFRESH_INTERVAL_TICKS = 20;
+    private static final int CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS = 100;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
 
     private record FiringTrigger(UUID playerId, TriggeredAbility<?> ability) {
@@ -243,8 +243,9 @@ public final class AbilityAPI {
 
     public static void serverTick(ServerPlayer player) {
         AbilityData abilityData = getData(player);
-        if (player.tickCount % CHARGE_LIMIT_REFRESH_INTERVAL_TICKS == 0) {
-            refreshChargeLimits(player);
+        if (abilityData.areChargeLimitsStale() || player.tickCount % CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS == 0) {
+            refreshChargeLimits(player, abilityData);
+            abilityData.clearChargeLimitsStale();
         }
         for (GatedAbility becameUsable : abilityData.tickCooldowns()) {
             announceReadyIfUsable(player, abilityData, becameUsable);
@@ -811,9 +812,16 @@ public final class AbilityAPI {
         return applyCooldownAttribute(player, AbilityConfigs.cooldownTicks(player, ability, level));
     }
 
+    public static void markChargeLimitsStale(ServerPlayer player) {
+        getData(player).markChargeLimitsStale();
+    }
+
     public static void refreshChargeLimits(ServerPlayer player) {
-        AbilityData abilityData = getData(player);
-        abilityData.getGrantedLevels().forEach((ability, level) -> {
+        refreshChargeLimits(player, getData(player));
+    }
+
+    private static void refreshChargeLimits(ServerPlayer player, AbilityData abilityData) {
+        abilityData.getGrantedLevelsView().forEach((ability, level) -> {
             if (ability instanceof GatedAbility gated) {
                 refreshChargeLimits(player, abilityData, gated, level);
             }

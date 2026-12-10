@@ -82,7 +82,7 @@ public final class AbilitySync {
         syncIndicators(player);
         AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
         abilityData.getCooldowns().forEach((ability, cooldown) -> syncCooldown(player, ability, cooldown));
-        abilityData.getGrantedLevels().keySet().forEach(ability -> {
+        abilityData.getGrantedLevelsView().keySet().forEach(ability -> {
             if (ability instanceof GatedAbility gated && abilityData.getCooldown(gated).isEmpty()) {
                 syncCooldown(player, gated, Cooldown.full(abilityData.getMaxCharges(gated)));
             }
@@ -93,7 +93,7 @@ public final class AbilitySync {
 
     private static SyncAbilitiesPayload buildAbilitiesPayload(ServerPlayer player) {
         AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
-        Map<ResourceLocation, Integer> grantedLevels = abilityData.getGrantedLevels().entrySet().stream()
+        Map<ResourceLocation, Integer> grantedLevels = abilityData.getGrantedLevelsView().entrySet().stream()
                 .collect(Collectors.toMap(entry -> entry.getKey().getId(), Map.Entry::getValue));
         Set<ResourceLocation> disabledPassiveIds = abilityData.getDisabledPassives().stream()
                 .map(Ability::getId).collect(Collectors.toSet());

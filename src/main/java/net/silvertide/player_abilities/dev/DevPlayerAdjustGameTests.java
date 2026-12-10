@@ -5,8 +5,16 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
+import net.neoforged.neoforge.event.entity.living.LivingEquipmentChangeEvent;
+import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 import net.silvertide.player_abilities.PlayerAbilities;
@@ -26,6 +34,8 @@ public final class DevPlayerAdjustGameTests {
     private static final ResourceLocation TEST_GRANT_SOURCE =
             ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "player_adjust_test");
     private static final double HALVED_COOLDOWN_ATTRIBUTE_VALUE = 1.5;
+    private static final int RECONCILE_INTERVAL_TICKS = 100;
+    private static final int LUCK_EFFECT_DURATION_TICKS = 1000;
 
     private DevPlayerAdjustGameTests() {
     }
@@ -49,8 +59,27 @@ public final class DevPlayerAdjustGameTests {
 
     private static void tick(ServerPlayer player, int ticks) {
         for (int tick = 0; tick < ticks; tick++) {
+            player.tickCount++;
             AbilityAPI.serverTick(player);
         }
+    }
+
+    private static void tickLikeTheServer(ServerPlayer player) {
+        player.tickCount++;
+        NeoForge.EVENT_BUS.post(new PlayerTickEvent.Pre(player));
+        player.getAttributes().getAttributesToUpdate().clear();
+        AbilityAPI.serverTick(player);
+    }
+
+    private static ServerPlayer settledPlayerWithLuckyDash(GameTestHelper helper, boolean lucky) {
+        ServerPlayer player = playerWithLuckyDash(helper, lucky);
+        player.tickCount = 1;
+        tickLikeTheServer(player);
+        return player;
+    }
+
+    private static int availableCharges(ServerPlayer player) {
+        return player.getData(AbilityAttachments.ABILITY_DATA).getAvailableCharges(luckyDash());
     }
 
     private static int holdTicksRemaining(ServerPlayer player) {
@@ -172,6 +201,81 @@ public final class DevPlayerAdjustGameTests {
         AbilityAPI.addResourceValue(player, luckyDash(), -1);
         helper.assertTrue(holdTicksRemaining(player) == adjustedHoldTicks - ticksBeforeSpend,
                 "a spend restarted the hold");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void attributeChangeIsPickedUpOnTheNextTick(GameTestHelper helper) {
+        ServerPlayer player = settledPlayerWithLuckyDash(helper, false);
+        setLucky(player, true);
+        tickLikeTheServer(player);
+        helper.assertTrue(availableCharges(player) == LuckyDashAbility.MAX_CHARGES + 1,
+                "raising luck did not add the charge on the next tick");
+        setLucky(player, false);
+        tickLikeTheServer(player);
+        helper.assertTrue(availableCharges(player) == LuckyDashAbility.MAX_CHARGES,
+                "lowering luck did not take the charge away on the next tick");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void effectChangesMarkChargeLimitsStaleWithoutAnAttributeCheck(GameTestHelper helper) {
+        ServerPlayer player = settledPlayerWithLuckyDash(helper, false);
+        player.addEffect(new MobEffectInstance(MobEffects.LUCK, LUCK_EFFECT_DURATION_TICKS));
+        player.getAttributes().getAttributesToUpdate().clear();
+        AbilityAPI.serverTick(player);
+        helper.assertTrue(availableCharges(player) == LuckyDashAbility.MAX_CHARGES + 1,
+                "adding an effect did not refresh charge limits");
+        player.removeEffect(MobEffects.LUCK);
+        AbilityAPI.serverTick(player);
+        helper.assertTrue(availableCharges(player) == LuckyDashAbility.MAX_CHARGES,
+                "removing an effect did not refresh charge limits");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void markChargeLimitsStaleRefreshesOnTheNextTick(GameTestHelper helper) {
+        ServerPlayer player = settledPlayerWithLuckyDash(helper, false);
+        int callsBefore = LuckyDashAbility.maxChargesAdjustCallCount;
+        AbilityAPI.markChargeLimitsStale(player);
+        AbilityAPI.markChargeLimitsStale(player);
+        tickLikeTheServer(player);
+        helper.assertTrue(LuckyDashAbility.maxChargesAdjustCallCount == callsBefore + 1,
+                "repeated marks did not collapse into one refresh");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void unchangedPlayerIsOnlyRefreshedByTheReconcileInterval(GameTestHelper helper) {
+        ServerPlayer player = settledPlayerWithLuckyDash(helper, true);
+        int callsBefore = LuckyDashAbility.maxChargesAdjustCallCount;
+        while (player.tickCount < RECONCILE_INTERVAL_TICKS - 1) {
+            tickLikeTheServer(player);
+        }
+        helper.assertTrue(LuckyDashAbility.maxChargesAdjustCallCount == callsBefore,
+                "an unchanged player was refreshed between reconcile intervals");
+        tickLikeTheServer(player);
+        helper.assertTrue(LuckyDashAbility.maxChargesAdjustCallCount == callsBefore + 1,
+                "the reconcile interval did not refresh exactly once");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void durabilityLossDoesNotRefreshButAnItemSwapDoes(GameTestHelper helper) {
+        ServerPlayer player = settledPlayerWithLuckyDash(helper, false);
+        ItemStack pickaxe = new ItemStack(Items.IRON_PICKAXE);
+        ItemStack wornPickaxe = pickaxe.copy();
+        wornPickaxe.setDamageValue(1);
+        int callsBefore = LuckyDashAbility.maxChargesAdjustCallCount;
+        NeoForge.EVENT_BUS.post(new LivingEquipmentChangeEvent(player, EquipmentSlot.MAINHAND, pickaxe, wornPickaxe));
+        tickLikeTheServer(player);
+        helper.assertTrue(LuckyDashAbility.maxChargesAdjustCallCount == callsBefore,
+                "durability loss refreshed charge limits");
+        NeoForge.EVENT_BUS.post(new LivingEquipmentChangeEvent(player, EquipmentSlot.MAINHAND, wornPickaxe,
+                new ItemStack(Items.IRON_SWORD)));
+        tickLikeTheServer(player);
+        helper.assertTrue(LuckyDashAbility.maxChargesAdjustCallCount == callsBefore + 1,
+                "swapping the held item did not refresh charge limits");
         helper.succeed();
     }
 }

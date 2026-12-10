@@ -123,6 +123,7 @@ public final class DevResourceGrantGameTests {
         ServerPlayer player = playerWith(helper, momentum(), stride());
         AbilityAPI.setResourceValue(player, momentum(), MOMENTUM_MAX);
         for (int tick = 0; tick < MOMENTUM_HOLD_TICKS + MOMENTUM_DECAY_INTERVAL_TICKS; tick++) {
+            player.tickCount++;
             AbilityAPI.serverTick(player);
         }
         helper.assertTrue(AbilityAPI.getResourceValue(player, momentum()) == MOMENTUM_MAX - 1,

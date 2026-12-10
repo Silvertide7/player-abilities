@@ -75,8 +75,12 @@ public class AbilityData {
     private final SequencedMap<Ability, AbilityResourceState> resources = new LinkedHashMap<>();
     private final SequencedMap<Ability, AbilityResourceState> resourcesView = Collections.unmodifiableSequencedMap(resources);
     @Nullable
+    private Map<Ability, Integer> cachedGrantedLevels;
+    private int cachedGrantedLevelsGeneration = -1;
+    @Nullable
     private List<TriggeredGrant> cachedTriggeredGrants;
     private int cachedTriggeredGeneration = -1;
+    private boolean chargeLimitsStale;
     @Nullable
     private ActiveAbility selected;
     @Nullable
@@ -166,7 +170,7 @@ public class AbilityData {
     public int setGrant(ResourceLocation source, Ability ability, int level) {
         Integer previousLevel = grants.computeIfAbsent(source, key -> new HashMap<>()).put(ability, level);
         if (previousLevel == null || previousLevel != level) {
-            cachedTriggeredGrants = null;
+            invalidateGrantCaches();
         }
         return previousLevel == null ? 0 : previousLevel;
     }
@@ -176,7 +180,7 @@ public class AbilityData {
         if (abilityLevels == null || abilityLevels.remove(ability) == null) {
             return false;
         }
-        cachedTriggeredGrants = null;
+        invalidateGrantCaches();
         if (abilityLevels.isEmpty()) {
             grants.remove(source);
         }
@@ -207,20 +211,48 @@ public class AbilityData {
     }
 
     public Map<Ability, Integer> getGrantedLevels() {
-        Map<Ability, Integer> effectiveLevels = new HashMap<>();
-        grants.values().forEach(abilityLevels -> abilityLevels.forEach((ability, level) -> {
-            if (AbilityConfigs.isEnabled(ability)) {
-                effectiveLevels.merge(ability, Math.min(level, AbilityConfigs.maxLevel(ability)), Math::max);
-            }
-        }));
-        return effectiveLevels;
+        return new HashMap<>(getGrantedLevelsView());
+    }
+
+    public Map<Ability, Integer> getGrantedLevelsView() {
+        int generation = AbilityConfigs.generation();
+        Map<Ability, Integer> cached = cachedGrantedLevels;
+        if (cached == null || cachedGrantedLevelsGeneration != generation) {
+            Map<Ability, Integer> effectiveLevels = new HashMap<>();
+            grants.values().forEach(abilityLevels -> abilityLevels.forEach((ability, level) -> {
+                if (AbilityConfigs.isEnabled(ability)) {
+                    effectiveLevels.merge(ability, Math.min(level, AbilityConfigs.maxLevel(ability)), Math::max);
+                }
+            }));
+            cached = Collections.unmodifiableMap(effectiveLevels);
+            cachedGrantedLevels = cached;
+            cachedGrantedLevelsGeneration = generation;
+        }
+        return cached;
+    }
+
+    private void invalidateGrantCaches() {
+        cachedGrantedLevels = null;
+        cachedTriggeredGrants = null;
+    }
+
+    public void markChargeLimitsStale() {
+        chargeLimitsStale = true;
+    }
+
+    public boolean areChargeLimitsStale() {
+        return chargeLimitsStale;
+    }
+
+    public void clearChargeLimitsStale() {
+        chargeLimitsStale = false;
     }
 
     public List<TriggeredGrant> getTriggeredGrants() {
         int generation = AbilityConfigs.generation();
         List<TriggeredGrant> cached = cachedTriggeredGrants;
         if (cached == null || cachedTriggeredGeneration != generation) {
-            cached = getGrantedLevels().entrySet().stream()
+            cached = getGrantedLevelsView().entrySet().stream()
                     .filter(entry -> entry.getKey() instanceof TriggeredAbility<?>)
                     .map(entry -> new TriggeredGrant((TriggeredAbility<?>) entry.getKey(), entry.getValue()))
                     .sorted(Comparator.comparing(grant -> grant.ability().getId().toString()))
@@ -581,7 +613,7 @@ public class AbilityData {
 
     public void replaceSyncedState(Map<Ability, Integer> grantedLevels, Set<PassiveAbility> newDisabledPassives,
                                    @Nullable ActiveAbility newSelected, List<ActiveAbility> newPinned) {
-        cachedTriggeredGrants = null;
+        invalidateGrantCaches();
         grants.clear();
         if (!grantedLevels.isEmpty()) {
             grants.put(CLIENT_SYNCED_SOURCE, new HashMap<>(grantedLevels));

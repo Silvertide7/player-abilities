@@ -18,6 +18,7 @@ public final class LuckyDashAbility extends ActiveAbility {
     static final int LUCKY_COOLDOWN_REDUCTION_TICKS = 40;
     static final int LUCKY_EFFECT_EXTENSION_TICKS = 40;
     static final int LUCKY_HOLD_EXTENSION_TICKS = 40;
+    static int maxChargesAdjustCallCount;
     private static final AbilityResource LUCK_POOL = new AbilityResource(5, RESOURCE_HOLD_TICKS, 10,
             new AbilityResourceColors(0xFF123A1A, 0xFF30C050, 0xFF90FFA0));
 
@@ -43,6 +44,7 @@ public final class LuckyDashAbility extends ActiveAbility {
 
     @Override
     public int adjustMaxCharges(ServerPlayer player, int level, int resolvedCharges) {
+        maxChargesAdjustCallCount++;
         return isLucky(player) ? resolvedCharges + 1 : resolvedCharges;
     }
 
