@@ -34,6 +34,17 @@ A gated ability can hold several uses that recharge one at a time. `GatedAbility
 
 Dev abilities `dash` (3 charges) and `lucky_dash` (every hook, keyed on the Luck attribute), with `DevChargeGameTests` and `DevPlayerAdjustGameTests`, live in the dev package.
 
+### Use movement and cast conditions
+
+Rules for charged and channelled uses on `ActiveAbility`, all checked in `AbilityAPI.beginUse` / `tickActiveUse`.
+
+- **Movement**: `getUseMovement(level)` returns `UseMovement.NORMAL`, `slowed(0..1)` or `FROZEN` (speed and jump strength to 0). `attribute/UseMovementModifiers` adds transient `ADD_MULTIPLIED_TOTAL` modifiers with the one id `player_abilities:use_movement` when the use starts. `completeUse` removes them before `onUseComplete`, so every ending clears them even if a hook throws; login and `PlayerEvent.Clone` (on the replacement player) also clear them. `event/UseMovementHandler` zeroes the motion of any jump while the jump modifier is present (both sides; the attribute syncs), so Jump Boost and the sprint-jump push cannot get round the freeze. Air steering, swimming, flight and elytra do not read movement speed, so a freeze does not stop them; pair it with `requiresOnGround` or `requiresStationary`.
+- **Stationary**: `requiresStationary()` with `getUseDriftAllowanceBlocks(level)` (default `DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS`, 0.5), measured on x and z only.
+- **Grounded**: `requiresOnGround()` refuses the cast unless `player.onGround()`, and cancels a use in progress when the player leaves the ground.
+- **Config**: `use_ticks`, `use_movement` (`"normal"`, `"frozen"` or a number) and `use_drift_blocks` share the flattened `UseConfig` map codec; all three warn on abilities that are not charged or channelled.
+
+Dev abilities `frozen_focus`, `wide_focus` and `grounded_focus` (`UseRuleTestAbility`), `restful_meditation` slowed to 0.3, and `DevUseRuleGameTests` live in the dev package.
+
 ### Marks
 
 Status effects that abilities place on any living entity (hunter's mark, marked for death), separate from abilities themselves. Several marks coexist on one target. Everything goes through `api/mark/MarkAPI`; a mark type subclasses `api/mark/Mark` and is registered in the `player_abilities:marks` registry (`MarkRegistry.MARKS`).

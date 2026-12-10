@@ -9,6 +9,7 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.AbilityUseType;
+import net.silvertide.player_abilities.api.UseMovement;
 
 public final class RestfulMeditationAbility extends ActiveAbility {
     private static final int MAX_LEVEL = 3;
@@ -18,6 +19,7 @@ public final class RestfulMeditationAbility extends ActiveAbility {
     private static final int FOOD_PER_PULSE = 1;
     private static final float SATURATION_PER_PULSE = 1.0f;
     private static final int FULL_FOOD_LEVEL = 20;
+    public static final double MEDITATION_SPEED_MULTIPLIER = 0.3;
 
     @Override
     public AbilityUseType getUseType() {
@@ -42,6 +44,11 @@ public final class RestfulMeditationAbility extends ActiveAbility {
     @Override
     public boolean requiresStationary() {
         return true;
+    }
+
+    @Override
+    public UseMovement getUseMovement(int level) {
+        return UseMovement.slowed(MEDITATION_SPEED_MULTIPLIER);
     }
 
     @Override

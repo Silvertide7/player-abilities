@@ -30,7 +30,9 @@ import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.api.ResourceAttributeGrant;
+import net.silvertide.player_abilities.api.AbilityUseType;
 import net.silvertide.player_abilities.api.ActiveAbility;
+import net.silvertide.player_abilities.api.UseMovement;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.network.SyncAbilityConfigsPayload;
 import net.silvertide.player_abilities.resource.AbilityResources;
@@ -67,7 +69,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final String RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY = "resource_attribute_grants";
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "max_charges", "kill_requirement", "damage_taken_requirement", "use_ticks",
-            "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "pmmo_use_requirement", "pmmo_grants",
+            "use_movement", "use_drift_blocks", "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "pmmo_use_requirement", "pmmo_grants",
             "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
@@ -207,8 +209,10 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
             warnInapplicable(ability, config.effectGrants(), "effect_grants");
             warnInapplicable(ability, config.pmmoUseRequirement(), "pmmo_use_requirement");
         }
-        if (!(ability instanceof ActiveAbility)) {
-            warnInapplicable(ability, config.useTicks(), "use_ticks");
+        if (!(ability instanceof ActiveAbility active) || active.getUseType() == AbilityUseType.INSTANT) {
+            warnInapplicable(ability, config.use().useTicks(), "use_ticks");
+            warnInapplicable(ability, config.use().useMovement(), "use_movement");
+            warnInapplicable(ability, config.use().useDriftBlocks(), "use_drift_blocks");
         }
         if (!(ability instanceof PassiveAbility)) {
             warnInapplicable(ability, config.attributeGrants(), "attribute_grants");
@@ -420,9 +424,43 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
 
     public static int useTicks(ActiveAbility ability, int level) {
         AbilityConfig config = configs.get(ability);
-        return config != null && config.useTicks().isPresent()
-                ? config.useTicks().get().resolve(level)
+        return config != null && config.use().useTicks().isPresent()
+                ? config.use().useTicks().get().resolve(level)
                 : ability.getUseTicks(level);
+    }
+
+    public static UseMovement useMovement(ActiveAbility ability, int level) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.use().useMovement().isPresent()) {
+            return config.use().useMovement().get().resolve(level);
+        }
+        try {
+            UseMovement declared = ability.getUseMovement(level);
+            return declared != null ? declared : UseMovement.NORMAL;
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getUseMovement; leaving movement unchanged",
+                    ability.getId(), exception);
+            return UseMovement.NORMAL;
+        }
+    }
+
+    public static double useDriftAllowanceBlocks(ActiveAbility ability, int level) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.use().useDriftBlocks().isPresent()) {
+            return config.use().useDriftBlocks().get().resolve(level);
+        }
+        try {
+            double declared = ability.getUseDriftAllowanceBlocks(level);
+            if (declared >= 0.0) {
+                return declared;
+            }
+            PlayerAbilities.LOGGER.error("Ability {} returned drift allowance {}; using the default allowance",
+                    ability.getId(), declared);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getUseDriftAllowanceBlocks; using the default allowance",
+                    ability.getId(), exception);
+        }
+        return ActiveAbility.DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS;
     }
 
     public static int effectDurationTicks(GatedAbility ability, int level) {

@@ -51,6 +51,7 @@
   "message.player_abilities.book_learned": "Learned %s",
   "message.player_abilities.book_unknown_ability": "Unknown ability: %s",
   "message.player_abilities.cannot_use": "Cannot use %s right now",
+  "message.player_abilities.must_be_on_ground": "%s needs your feet on the ground",
   "message.player_abilities.need_damage": "Requires %s more damage taken",
   "message.player_abilities.need_kills": "Requires %s more kills",
   "message.player_abilities.no_ability_selected": "No ability selected",

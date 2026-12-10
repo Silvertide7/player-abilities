@@ -10,7 +10,9 @@ import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
 import net.silvertide.player_abilities.api.AbilityUseType;
+import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.PlayerTriggers;
+import net.silvertide.player_abilities.api.UseMovement;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
 public final class DevAbilities {
@@ -67,6 +69,12 @@ public final class DevAbilities {
                     new StanceSwitchAbility<>(PlayerTriggers.KILL, killed -> true, ironStance));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "war_cry"),
                     new WarCryAbility(DevAuras.WAR_CRY));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "frozen_focus"),
+                    new UseRuleTestAbility(UseMovement.FROZEN, ActiveAbility.DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS, false));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "wide_focus"),
+                    new UseRuleTestAbility(UseMovement.NORMAL, 3.0, false));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "grounded_focus"),
+                    new UseRuleTestAbility(UseMovement.NORMAL, ActiveAbility.DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS, true));
             registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
             registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
             registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);

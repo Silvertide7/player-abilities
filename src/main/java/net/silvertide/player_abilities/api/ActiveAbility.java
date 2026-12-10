@@ -5,6 +5,8 @@ import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
 
 public abstract class ActiveAbility extends GatedAbility {
+    public static final double DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS = 0.5;
+
     public abstract AbilityUseType getUseType();
 
     public int getUseTicks(int level) {
@@ -36,6 +38,18 @@ public abstract class ActiveAbility extends GatedAbility {
 
     public boolean requiresStationary() {
         return false;
+    }
+
+    public boolean requiresOnGround() {
+        return false;
+    }
+
+    public double getUseDriftAllowanceBlocks(int level) {
+        return DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS;
+    }
+
+    public UseMovement getUseMovement(int level) {
+        return UseMovement.NORMAL;
     }
 
     @Nullable

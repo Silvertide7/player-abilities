@@ -10,9 +10,11 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.attribute.AbilityAttributeModifiers;
+import net.silvertide.player_abilities.attribute.UseMovementModifiers;
 import net.silvertide.player_abilities.api.event.AbilityInterruptedEvent;
 import net.silvertide.player_abilities.api.event.AbilityGrantedEvent;
 import net.silvertide.player_abilities.api.event.AbilityPerformEvent;
@@ -41,7 +43,6 @@ import java.util.function.Consumer;
 public final class AbilityAPI {
     public static final int MIN_LEVEL = 1;
     private static final String PASSIVE_MODIFIER_KIND = "passive";
-    private static final double STATIONARY_USE_MAX_DRIFT_SQ = 0.25;
     private static final int CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS = 100;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
 
@@ -210,6 +211,10 @@ public final class AbilityAPI {
             player.displayClientMessage(notEnoughResourceMessage(unmetResourceCost.get()), true);
             return false;
         }
+        if (isOffGroundWhenRequired(player, ability)) {
+            showMustBeOnGroundMessage(player, ability);
+            return false;
+        }
         if (!ability.canUse(player, level)) {
             showUseFailureMessage(player, ability, level);
             return false;
@@ -234,6 +239,7 @@ public final class AbilityAPI {
         int useTicks = AbilityConfigs.useTicks(ability, level);
         ability.onUseStart(player, level);
         abilityData.startUse(ability, level, useTicks, player.position(), player.hurtTime);
+        UseMovementModifiers.apply(player, AbilityConfigs.useMovement(ability, level));
         AbilitySync.syncUseState(player, ability, level, useTicks);
         if (useTicks <= 0) {
             finishUse(player);
@@ -276,8 +282,12 @@ public final class AbilityAPI {
             }
             abilityData.recordUseHurtBaseline(player.hurtTime);
         }
-        if (ability.requiresStationary() && use.getStartPosition() != null
-                && player.position().distanceToSqr(use.getStartPosition()) > STATIONARY_USE_MAX_DRIFT_SQ) {
+        if (ability.requiresStationary() && hasDriftedTooFar(player, use)) {
+            cancelUse(player);
+            return;
+        }
+        if (isOffGroundWhenRequired(player, ability)) {
+            showMustBeOnGroundMessage(player, ability);
             cancelUse(player);
             return;
         }
@@ -301,6 +311,26 @@ public final class AbilityAPI {
         if (use.getElapsedTicks() >= use.getTotalTicks()) {
             finishUse(player);
         }
+    }
+
+    private static boolean isOffGroundWhenRequired(ServerPlayer player, ActiveAbility ability) {
+        return ability.requiresOnGround() && !player.onGround();
+    }
+
+    private static void showMustBeOnGroundMessage(ServerPlayer player, ActiveAbility ability) {
+        player.displayClientMessage(Component.translatable("message.player_abilities.must_be_on_ground",
+                Component.translatable(ability.getDescriptionId())), true);
+    }
+
+    private static boolean hasDriftedTooFar(ServerPlayer player, ActiveUse use) {
+        Vec3 startPosition = use.getStartPosition();
+        if (startPosition == null) {
+            return false;
+        }
+        double allowanceBlocks = AbilityConfigs.useDriftAllowanceBlocks(use.getAbility(), use.getLevel());
+        double driftX = player.getX() - startPosition.x;
+        double driftZ = player.getZ() - startPosition.z;
+        return driftX * driftX + driftZ * driftZ > allowanceBlocks * allowanceBlocks;
     }
 
     private static boolean isNoLongerInProgress(AbilityData abilityData, ActiveUse use) {
@@ -346,6 +376,7 @@ public final class AbilityAPI {
         unmetResourceCost.ifPresent(cost -> player.displayClientMessage(notEnoughResourceMessage(cost), true));
         boolean cancelled = cancelRequested || unmetResourceCost.isPresent();
         abilityData.markUseCompleting();
+        UseMovementModifiers.remove(player);
         use.getAbility().onUseComplete(player, use.getLevel(), cancelled);
         if (!cancelled) {
             use.getAbility().onUseReleased(player, use.getLevel());

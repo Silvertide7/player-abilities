@@ -16,6 +16,7 @@ import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.api.PlayerTriggers;
 import net.silvertide.player_abilities.api.event.AbilityGrantedEvent;
 import net.silvertide.player_abilities.api.event.AbilityRevokedEvent;
+import net.silvertide.player_abilities.attribute.UseMovementModifiers;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
@@ -33,6 +34,7 @@ public final class PlayerLifecycleHandler {
     @SubscribeEvent
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            UseMovementModifiers.remove(serverPlayer);
             reapplyPassives(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);
             AbilityAPI.refreshChargeLimits(serverPlayer);
@@ -47,6 +49,7 @@ public final class PlayerLifecycleHandler {
                 AbilityAPI.cancelUse(originalPlayer);
             }
             if (event.getEntity() instanceof ServerPlayer replacementPlayer) {
+                UseMovementModifiers.remove(replacementPlayer);
                 AbilityResources.clearAllLeftOnReplacedPlayer(originalPlayer, replacementPlayer);
             }
         }

@@ -20,6 +20,7 @@ import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 import net.silvertide.player_abilities.api.ResourceAttributeGrant;
+import net.silvertide.player_abilities.api.UseMovement;
 
 import java.util.List;
 import java.util.Map;
@@ -30,7 +31,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
                             CooldownConfig cooldown,
                             Optional<LeveledValue<Integer>> killRequirement,
                             Optional<LeveledValue<Float>> damageTakenRequirement,
-                            Optional<LeveledValue<Integer>> useTicks,
+                            UseConfig use,
                             Optional<LeveledValue<Integer>> effectDurationTicks,
                             Optional<Integer> maxLevel,
                             CategoryAndSwitchingConfig categoryAndSwitching,
@@ -50,6 +51,36 @@ public record AbilityConfig(Optional<Boolean> enabled,
                 LeveledValue.codec(Codec.intRange(1, Integer.MAX_VALUE)).optionalFieldOf("max_charges")
                         .forGetter(CooldownConfig::maxCharges)
         ).apply(instance, CooldownConfig::new));
+    }
+
+    public record UseConfig(Optional<LeveledValue<Integer>> useTicks,
+                            Optional<LeveledValue<UseMovement>> useMovement,
+                            Optional<LeveledValue<Double>> useDriftBlocks) {
+        private static final Map<String, UseMovement> USE_MOVEMENTS_BY_NAME = Map.of(
+                "normal", UseMovement.NORMAL,
+                "frozen", UseMovement.FROZEN);
+
+        private static final Codec<UseMovement> NAMED_USE_MOVEMENT_CODEC = Codec.STRING.flatXmap(
+                name -> Optional.ofNullable(USE_MOVEMENTS_BY_NAME.get(name)).map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Unknown use movement '" + name
+                                + "'; expected a speed multiplier from 0 to 1 or one of " + USE_MOVEMENTS_BY_NAME.keySet())),
+                movement -> USE_MOVEMENTS_BY_NAME.entrySet().stream()
+                        .filter(entry -> entry.getValue().equals(movement)).map(Map.Entry::getKey).findFirst()
+                        .map(DataResult::success)
+                        .orElseGet(() -> DataResult.error(() -> "Use movement " + movement + " has no config name")));
+
+        private static final Codec<UseMovement> USE_MOVEMENT_CODEC =
+                Codec.either(Codec.doubleRange(0.0, 1.0), NAMED_USE_MOVEMENT_CODEC).xmap(
+                        either -> either.map(UseMovement::slowed, Function.identity()),
+                        movement -> USE_MOVEMENTS_BY_NAME.containsValue(movement)
+                                ? Either.right(movement) : Either.left(movement.speedMultiplier()));
+
+        public static final MapCodec<UseConfig> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                LeveledValue.codec(Codec.INT).optionalFieldOf("use_ticks").forGetter(UseConfig::useTicks),
+                LeveledValue.codec(USE_MOVEMENT_CODEC).optionalFieldOf("use_movement").forGetter(UseConfig::useMovement),
+                LeveledValue.codec(Codec.doubleRange(0.0, Double.MAX_VALUE)).optionalFieldOf("use_drift_blocks")
+                        .forGetter(UseConfig::useDriftBlocks)
+        ).apply(instance, UseConfig::new));
     }
 
     public record CategoryAndSwitchingConfig(Optional<ResourceLocation> category, Optional<ResourceLocation> exclusiveGroup,
@@ -203,7 +234,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
             CooldownConfig.MAP_CODEC.forGetter(AbilityConfig::cooldown),
             LeveledValue.codec(Codec.INT).optionalFieldOf("kill_requirement").forGetter(AbilityConfig::killRequirement),
             LeveledValue.codec(Codec.FLOAT).optionalFieldOf("damage_taken_requirement").forGetter(AbilityConfig::damageTakenRequirement),
-            LeveledValue.codec(Codec.INT).optionalFieldOf("use_ticks").forGetter(AbilityConfig::useTicks),
+            UseConfig.MAP_CODEC.forGetter(AbilityConfig::use),
             LeveledValue.codec(Codec.INT).optionalFieldOf("effect_duration_ticks").forGetter(AbilityConfig::effectDurationTicks),
             Codec.intRange(1, Integer.MAX_VALUE).optionalFieldOf("max_level").forGetter(AbilityConfig::maxLevel),
             CategoryAndSwitchingConfig.MAP_CODEC.forGetter(AbilityConfig::categoryAndSwitching),
