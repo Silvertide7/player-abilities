@@ -13,6 +13,8 @@
   "ability.player_abilities_dev.swift_step": "Swift Step",
   "ability.player_abilities_dev.dash": "Dash",
   "ability.player_abilities_dev.dash.description": "Lunge forward. Holds 3 charges that recharge one at a time.",
+  "ability.player_abilities_dev.lucky_dash": "Lucky Dash",
+  "ability.player_abilities_dev.lucky_dash.description": "Gains a luck point. 2 charges; with any Luck, one extra charge, a 2 s shorter recharge, and a longer effect and hold.",
   "ability.player_abilities_dev.swift_step.description": "You move 20% faster per level. Passive.",
   "ability.player_abilities_dev.guardian_angel": "Guardian Angel",
   "ability.player_abilities_dev.adrenaline": "Adrenaline",

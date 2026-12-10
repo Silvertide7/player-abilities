@@ -109,7 +109,7 @@ public final class AbilityResources {
     private static int changeValue(ServerPlayer player, Ability ability, long requestedValue, boolean isGain) {
         AbilityData abilityData = getData(player);
         int level = holderLevel(abilityData, ability);
-        Optional<AbilityResource> resource = configuredResource(ability, level);
+        Optional<AbilityResource> resource = configuredResource(player, ability, level);
         if (resource.isEmpty()) {
             return 0;
         }
@@ -127,7 +127,7 @@ public final class AbilityResources {
         if (currentValue == 0) {
             return;
         }
-        Optional<AbilityResource> resource = configuredResource(ability, level);
+        Optional<AbilityResource> resource = configuredResource(player, ability, level);
         if (resource.isEmpty()) {
             clear(player, abilityData, ability);
         } else {
@@ -184,7 +184,7 @@ public final class AbilityResources {
 
     private static void loseDecayedPoint(ServerPlayer player, AbilityData abilityData, Ability ability, int currentValue) {
         int level = holderLevel(abilityData, ability);
-        Optional<AbilityResource> resource = configuredResource(ability, level);
+        Optional<AbilityResource> resource = configuredResource(player, ability, level);
         if (resource.isEmpty()) {
             clear(player, abilityData, ability);
         } else {
@@ -204,6 +204,10 @@ public final class AbilityResources {
 
     private static Optional<AbilityResource> configuredResource(Ability ability, int level) {
         return level == 0 ? Optional.empty() : AbilityConfigs.resource(ability, level);
+    }
+
+    private static Optional<AbilityResource> configuredResource(ServerPlayer player, Ability ability, int level) {
+        return level == 0 ? Optional.empty() : AbilityConfigs.resource(player, ability, level);
     }
 
     private static int clampToMaxValue(AbilityResource resource, long value) {

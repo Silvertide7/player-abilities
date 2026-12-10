@@ -63,6 +63,7 @@ public class AbilityData {
 
     private final Map<ResourceLocation, Map<Ability, Integer>> grants = new HashMap<>();
     private final Map<GatedAbility, Cooldown> cooldowns = new HashMap<>();
+    private final Map<GatedAbility, Integer> resolvedMaxCharges = new HashMap<>();
     private final Map<Ability, ActiveEffect> activeEffects = new HashMap<>();
     private final Map<Ability, ActiveEffect> activeEffectsView = Collections.unmodifiableMap(activeEffects);
     private final Map<GatedAbility, RequirementProgress> requirementProgress = new HashMap<>();
@@ -460,8 +461,17 @@ public class AbilityData {
 
     public int getMaxCharges(GatedAbility ability) {
         Cooldown recharging = cooldowns.get(ability);
-        return recharging != null ? recharging.maxCharges()
+        if (recharging != null) {
+            return recharging.maxCharges();
+        }
+        Integer resolved = resolvedMaxCharges.get(ability);
+        return resolved != null ? resolved
                 : AbilityConfigs.maxCharges(ability, Math.max(AbilityAPI.MIN_LEVEL, getEffectiveLevel(ability)));
+    }
+
+    @Nullable
+    public Integer setResolvedMaxCharges(GatedAbility ability, int maxCharges) {
+        return resolvedMaxCharges.put(ability, maxCharges);
     }
 
     public Optional<Cooldown> getCooldown(GatedAbility ability) {
@@ -472,8 +482,14 @@ public class AbilityData {
         cooldowns.put(ability, cooldown);
     }
 
-    public void removeCooldown(GatedAbility ability) {
+    public void markFull(GatedAbility ability, int maxCharges) {
         cooldowns.remove(ability);
+        resolvedMaxCharges.put(ability, maxCharges);
+    }
+
+    public boolean forgetCharges(GatedAbility ability) {
+        boolean hadCooldown = cooldowns.remove(ability) != null;
+        return resolvedMaxCharges.remove(ability) != null || hadCooldown;
     }
 
     public Map<GatedAbility, Cooldown> getCooldowns() {
@@ -502,6 +518,7 @@ public class AbilityData {
             Cooldown recharged = ticked.withOneChargeRestoredAndTimerRestarted();
             if (recharged.isFull()) {
                 entries.remove();
+                resolvedMaxCharges.put(entry.getKey(), recharged.maxCharges());
             } else {
                 entry.setValue(recharged);
             }

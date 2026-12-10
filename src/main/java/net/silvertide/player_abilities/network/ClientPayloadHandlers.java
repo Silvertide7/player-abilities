@@ -62,8 +62,10 @@ public final class ClientPayloadHandlers {
     public static void handleSyncCooldown(SyncCooldownPayload payload, IPayloadContext context) {
         AbilityRegistry.getGated(payload.abilityId()).ifPresent(active -> {
             var abilityData = context.player().getData(AbilityAttachments.ABILITY_DATA);
-            if (payload.cooldown().isExpired()) {
-                abilityData.removeCooldown(active);
+            if (payload.cooldown().isExpired() && payload.cooldown().isFull()) {
+                abilityData.markFull(active, payload.cooldown().maxCharges());
+            } else if (payload.cooldown().isExpired()) {
+                abilityData.forgetCharges(active);
             } else {
                 abilityData.setCooldown(active, payload.cooldown());
             }

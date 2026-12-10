@@ -14,6 +14,8 @@ import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityTickJobs;
 import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.api.PlayerTriggers;
+import net.silvertide.player_abilities.api.event.AbilityGrantedEvent;
+import net.silvertide.player_abilities.api.event.AbilityRevokedEvent;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
@@ -33,6 +35,7 @@ public final class PlayerLifecycleHandler {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             reapplyPassives(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);
+            AbilityAPI.refreshChargeLimits(serverPlayer);
             AbilitySync.syncAllState(serverPlayer);
         }
     }
@@ -55,9 +58,20 @@ public final class PlayerLifecycleHandler {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             reapplyPassives(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);
+            AbilityAPI.refreshChargeLimits(serverPlayer);
             AbilitySync.syncAllState(serverPlayer);
             AbilityAPI.fireTrigger(PlayerTriggers.RESPAWN, serverPlayer);
         }
+    }
+
+    @SubscribeEvent
+    public static void onAbilityGranted(AbilityGrantedEvent event) {
+        AbilityAPI.refreshChargeLimits((ServerPlayer) event.getEntity());
+    }
+
+    @SubscribeEvent
+    public static void onAbilityRevoked(AbilityRevokedEvent event) {
+        AbilityAPI.refreshChargeLimits((ServerPlayer) event.getEntity());
     }
 
     @SubscribeEvent

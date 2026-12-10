@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.util.Mth;
 
 import java.util.Optional;
 
@@ -25,6 +26,10 @@ public record Cooldown(int totalTicks, int remainingTicks, int availableCharges,
             ByteBufCodecs.VAR_INT, Cooldown::maxCharges,
             ByteBufCodecs.VAR_INT, Cooldown::rechargeTicks,
             Cooldown::new);
+
+    public static Cooldown full(int maxCharges) {
+        return new Cooldown(0, 0, maxCharges, maxCharges, 0);
+    }
 
     public static Cooldown lockedOut(int ticks, int maxCharges, int rechargeTicks) {
         return new Cooldown(ticks, ticks, 0, maxCharges, rechargeTicks);
@@ -55,8 +60,8 @@ public record Cooldown(int totalTicks, int remainingTicks, int availableCharges,
     }
 
     public Cooldown withLimits(int currentMaxCharges, int currentRechargeTicks) {
-        return new Cooldown(totalTicks, remainingTicks, Math.min(availableCharges, currentMaxCharges), currentMaxCharges,
-                currentRechargeTicks);
+        int availableAfterMaxChange = Mth.clamp(availableCharges + currentMaxCharges - maxCharges, 0, currentMaxCharges);
+        return new Cooldown(totalTicks, remainingTicks, availableAfterMaxChange, currentMaxCharges, currentRechargeTicks);
     }
 
     public Cooldown withOneChargeRestoredAndTimerRestarted() {

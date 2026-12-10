@@ -6,6 +6,7 @@ import com.google.gson.JsonObject;
 import com.mojang.serialization.JsonOps;
 import net.minecraft.core.Holder;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.packs.resources.ResourceManager;
 import net.minecraft.server.packs.resources.SimpleJsonResourceReloadListener;
 import net.minecraft.util.profiling.ProfilerFiller;
@@ -42,6 +43,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
@@ -325,6 +327,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         event.getRelevantPlayers().forEach(player -> {
             AbilityAPI.applyEnabledTransitions(player, newlyDisabled, newlyEnabled);
             AbilityResources.reclampAllToCurrentConfig(player);
+            AbilityAPI.refreshChargeLimits(player);
         });
     }
 
@@ -356,6 +359,41 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         return config != null && config.cooldown().cooldownTicks().isPresent()
                 ? config.cooldown().cooldownTicks().get().resolve(level)
                 : ability.getCooldownTicks(level);
+    }
+
+    public static int cooldownTicks(ServerPlayer player, GatedAbility ability, int level) {
+        return adjusted(ability, "adjustCooldownTicks", cooldownTicks(ability, level), 0,
+                resolved -> ability.adjustCooldownTicks(player, level, resolved));
+    }
+
+    public static int maxCharges(ServerPlayer player, GatedAbility ability, int level) {
+        return adjusted(ability, "adjustMaxCharges", maxCharges(ability, level), 1,
+                resolved -> ability.adjustMaxCharges(player, level, resolved));
+    }
+
+    public static int effectDurationTicks(ServerPlayer player, GatedAbility ability, int level) {
+        return adjustedEffectDurationTicks(player, ability, level, effectDurationTicks(ability, level));
+    }
+
+    public static int adjustedEffectDurationTicks(ServerPlayer player, GatedAbility ability, int level, int resolvedTicks) {
+        return adjusted(ability, "adjustEffectDurationTicks", resolvedTicks, 0,
+                resolved -> ability.adjustEffectDurationTicks(player, level, resolved));
+    }
+
+    public static Optional<AbilityResource> resource(ServerPlayer player, Ability ability, int level) {
+        return resource(ability, level).map(resource -> new AbilityResource(resource.maxValue(),
+                adjusted(ability, "adjustResourceHoldTicks", resource.holdTicks(), 0,
+                        resolved -> ability.adjustResourceHoldTicks(player, level, resolved)),
+                resource.decayIntervalTicks(), resource.colors()));
+    }
+
+    private static int adjusted(Ability ability, String hookName, int resolved, int minimum, IntUnaryOperator hook) {
+        try {
+            return Math.max(minimum, hook.applyAsInt(resolved));
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in {}; using the unadjusted value", ability.getId(), hookName, exception);
+            return Math.max(minimum, resolved);
+        }
     }
 
     public static int maxCharges(GatedAbility ability, int level) {

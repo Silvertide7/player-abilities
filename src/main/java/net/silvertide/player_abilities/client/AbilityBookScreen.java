@@ -254,7 +254,7 @@ public final class AbilityBookScreen extends Screen {
             if (cooldownTicks > 0) {
                 lines.add(Component.translatable("gui.player_abilities.tooltip_cooldown",
                         AbilityIcons.formatCooldown(cooldownTicks)).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
-                int maxCharges = AbilityConfigs.maxCharges(gated, level);
+                int maxCharges = abilityData.getMaxCharges(gated);
                 if (maxCharges > 1) {
                     lines.add(Component.translatable("gui.player_abilities.tooltip_charges", maxCharges)
                             .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());

@@ -42,6 +42,7 @@ public final class AbilityAPI {
     public static final int MIN_LEVEL = 1;
     private static final String PASSIVE_MODIFIER_KIND = "passive";
     private static final double STATIONARY_USE_MAX_DRIFT_SQ = 0.25;
+    private static final int CHARGE_LIMIT_REFRESH_INTERVAL_TICKS = 20;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
 
     private record FiringTrigger(UUID playerId, TriggeredAbility<?> ability) {
@@ -102,7 +103,7 @@ public final class AbilityAPI {
         if (effectiveAfter == 0) {
             hideIndicator(player, ability);
         } else if (ability instanceof GatedAbility gated) {
-            applyLevelToRecharge(player, abilityData, gated, effectiveAfter);
+            refreshChargeLimits(player, abilityData, gated, effectiveAfter);
         }
         if (effectiveBefore == 0 && ability instanceof PassiveAbility passive) {
             applyStartingStateIfLocked(abilityData, passive);
@@ -127,8 +128,7 @@ public final class AbilityAPI {
             }
         }
         if (ability instanceof GatedAbility gated && effectiveAfter == 0) {
-            if (abilityData.getCooldown(gated).isPresent()) {
-                abilityData.removeCooldown(gated);
+            if (abilityData.forgetCharges(gated)) {
                 AbilitySync.syncCooldown(player, gated, Cooldown.CLEARED);
             }
             if (abilityData.getRequirementProgress(gated).isPresent()) {
@@ -193,6 +193,7 @@ public final class AbilityAPI {
         int level = abilityData.getEffectiveLevel(ability);
         abilityData.clearPendingUseData();
         Component abilityName = Component.translatable(ability.getDescriptionId());
+        refreshChargeLimits(player, abilityData, ability, level);
         if (!player.isCreative() && abilityData.isOnCooldown(ability)) {
             player.displayClientMessage(Component.translatable("message.player_abilities.on_cooldown", abilityName), true);
             return false;
@@ -242,6 +243,9 @@ public final class AbilityAPI {
 
     public static void serverTick(ServerPlayer player) {
         AbilityData abilityData = getData(player);
+        if (player.tickCount % CHARGE_LIMIT_REFRESH_INTERVAL_TICKS == 0) {
+            refreshChargeLimits(player);
+        }
         for (GatedAbility becameUsable : abilityData.tickCooldowns()) {
             announceReadyIfUsable(player, abilityData, becameUsable);
         }
@@ -417,9 +421,9 @@ public final class AbilityAPI {
     }
 
     private static void applyDeclaredEffects(ServerPlayer player, GatedAbility ability, int level) {
-        int durationTicks = AbilityConfigs.effectDurationTicks(ability, level);
+        int durationTicks = AbilityConfigs.effectDurationTicks(player, ability, level);
         if (durationTicks > 0) {
-            activateEffect(player, ability, level, durationTicks);
+            startEffect(player, ability, level, durationTicks);
         }
         for (EffectGrant effectGrant : AbilityConfigs.effectGrants(ability, level)) {
             player.addEffect(new MobEffectInstance(effectGrant.effect(), effectGrant.durationTicks(), effectGrant.amplifier(),
@@ -428,6 +432,11 @@ public final class AbilityAPI {
     }
 
     public static void activateEffect(ServerPlayer player, Ability ability, int level, int durationTicks) {
+        startEffect(player, ability, level, ability instanceof GatedAbility gated
+                ? AbilityConfigs.adjustedEffectDurationTicks(player, gated, level, durationTicks) : durationTicks);
+    }
+
+    private static void startEffect(ServerPlayer player, Ability ability, int level, int durationTicks) {
         turnOffRestOfExclusiveGroup(player, ability);
         AbilityData abilityData = getData(player);
         Optional<ActiveEffect> existing = abilityData.getEffect(ability);
@@ -551,7 +560,11 @@ public final class AbilityAPI {
     public static boolean trigger(ServerPlayer player, TriggeredAbility<?> ability) {
         AbilityData abilityData = getData(player);
         int level = abilityData.getEffectiveLevel(ability);
-        if (level == 0 || (!player.isCreative() && abilityData.isOnCooldown(ability))) {
+        if (level == 0) {
+            return false;
+        }
+        refreshChargeLimits(player, abilityData, ability, level);
+        if (!player.isCreative() && abilityData.isOnCooldown(ability)) {
             return false;
         }
         FiringTrigger firingTrigger = new FiringTrigger(player.getUUID(), ability);
@@ -783,52 +796,76 @@ public final class AbilityAPI {
         if (player.isCreative()) {
             return;
         }
+        refreshChargeLimits(player, abilityData, ability, level);
         int rechargeTicks = rechargeTicks(player, ability, level);
         if (rechargeTicks <= 0) {
             return;
         }
-        int maxCharges = AbilityConfigs.maxCharges(ability, level);
         Cooldown afterSpending = abilityData.getCooldown(ability)
-                .map(recharging -> recharging.withLimits(maxCharges, rechargeTicks).withOneChargeSpent())
-                .orElseGet(() -> Cooldown.afterFirstChargeSpent(rechargeTicks, maxCharges));
-        abilityData.setCooldown(ability, afterSpending);
-        AbilitySync.syncCooldown(player, ability, afterSpending);
+                .map(Cooldown::withOneChargeSpent)
+                .orElseGet(() -> Cooldown.afterFirstChargeSpent(rechargeTicks, abilityData.getMaxCharges(ability)));
+        storeCooldown(player, abilityData, ability, afterSpending);
     }
 
     private static int rechargeTicks(ServerPlayer player, GatedAbility ability, int level) {
-        return applyCooldownAttribute(player, AbilityConfigs.cooldownTicks(ability, level));
+        return applyCooldownAttribute(player, AbilityConfigs.cooldownTicks(player, ability, level));
     }
 
-    private static void applyLevelToRecharge(ServerPlayer player, AbilityData abilityData, GatedAbility ability,
-                                             int level) {
-        abilityData.getCooldown(ability).ifPresent(recharging -> {
-            int rechargeTicks = rechargeTicks(player, ability, level);
-            Cooldown updated = recharging.withLimits(AbilityConfigs.maxCharges(ability, level),
-                    rechargeTicks > 0 ? rechargeTicks : recharging.rechargeTicks());
-            if (updated.isFull()) {
-                abilityData.removeCooldown(ability);
-                AbilitySync.syncCooldown(player, ability, Cooldown.CLEARED);
-            } else {
-                abilityData.setCooldown(ability, updated);
-                AbilitySync.syncCooldown(player, ability, updated);
+    public static void refreshChargeLimits(ServerPlayer player) {
+        AbilityData abilityData = getData(player);
+        abilityData.getGrantedLevels().forEach((ability, level) -> {
+            if (ability instanceof GatedAbility gated) {
+                refreshChargeLimits(player, abilityData, gated, level);
             }
         });
     }
 
+    private static void refreshChargeLimits(ServerPlayer player, AbilityData abilityData, GatedAbility ability,
+                                            int level) {
+        int maxCharges = AbilityConfigs.maxCharges(player, ability, level);
+        Integer previousMaxCharges = abilityData.setResolvedMaxCharges(ability, maxCharges);
+        Optional<Cooldown> recharging = abilityData.getCooldown(ability);
+        if (recharging.isEmpty()) {
+            if (previousMaxCharges == null || previousMaxCharges != maxCharges) {
+                AbilitySync.syncCooldown(player, ability, Cooldown.full(maxCharges));
+            }
+            return;
+        }
+        int rechargeTicks = rechargeTicks(player, ability, level);
+        Cooldown updated = recharging.get().withLimits(maxCharges,
+                rechargeTicks > 0 ? rechargeTicks : recharging.get().rechargeTicks());
+        if (!updated.equals(recharging.get())) {
+            storeCooldown(player, abilityData, ability, updated);
+            if (!recharging.get().hasChargeAvailable() && updated.hasChargeAvailable()) {
+                announceReadyIfUsable(player, abilityData, ability);
+            }
+        }
+    }
+
+    private static void storeCooldown(ServerPlayer player, AbilityData abilityData, GatedAbility ability, Cooldown cooldown) {
+        if (cooldown.isFull()) {
+            abilityData.markFull(ability, cooldown.maxCharges());
+            AbilitySync.syncCooldown(player, ability, Cooldown.full(cooldown.maxCharges()));
+        } else {
+            abilityData.setCooldown(ability, cooldown);
+            AbilitySync.syncCooldown(player, ability, cooldown);
+        }
+    }
+
     public static void setCooldown(ServerPlayer player, GatedAbility ability, int ticks) {
         AbilityData abilityData = getData(player);
+        int level = Math.max(MIN_LEVEL, abilityData.getEffectiveLevel(ability));
+        int maxCharges = AbilityConfigs.maxCharges(player, ability, level);
         int adjustedTicks = applyCooldownAttribute(player, ticks);
         if (adjustedTicks > 0) {
-            int level = Math.max(MIN_LEVEL, abilityData.getEffectiveLevel(ability));
             int defaultRechargeTicks = rechargeTicks(player, ability, level);
-            Cooldown lockedOut = Cooldown.lockedOut(adjustedTicks, AbilityConfigs.maxCharges(ability, level),
+            Cooldown lockedOut = Cooldown.lockedOut(adjustedTicks, maxCharges,
                     defaultRechargeTicks > 0 ? defaultRechargeTicks : adjustedTicks);
-            abilityData.setCooldown(ability, lockedOut);
-            AbilitySync.syncCooldown(player, ability, lockedOut);
+            abilityData.setResolvedMaxCharges(ability, maxCharges);
+            storeCooldown(player, abilityData, ability, lockedOut);
         } else if (abilityData.getCooldown(ability).isPresent()) {
             boolean wasLockedOut = abilityData.isOnCooldown(ability);
-            abilityData.removeCooldown(ability);
-            AbilitySync.syncCooldown(player, ability, Cooldown.CLEARED);
+            storeCooldown(player, abilityData, ability, Cooldown.full(maxCharges));
             if (wasLockedOut) {
                 announceReadyIfUsable(player, abilityData, ability);
             }
@@ -842,14 +879,7 @@ public final class AbilityAPI {
             return;
         }
         boolean wasLockedOut = !recharging.get().hasChargeAvailable();
-        Cooldown refunded = recharging.get().withChargesAdded(amount);
-        if (refunded.isFull()) {
-            abilityData.removeCooldown(ability);
-            AbilitySync.syncCooldown(player, ability, Cooldown.CLEARED);
-        } else {
-            abilityData.setCooldown(ability, refunded);
-            AbilitySync.syncCooldown(player, ability, refunded);
-        }
+        storeCooldown(player, abilityData, ability, recharging.get().withChargesAdded(amount));
         if (wasLockedOut) {
             announceReadyIfUsable(player, abilityData, ability);
         }

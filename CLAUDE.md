@@ -30,7 +30,9 @@ A gated ability can hold several uses that recharge one at a time. `GatedAbility
 - **Config**: `AbilityConfig` was at the 16-field `RecordCodecBuilder` limit, so `cooldown_ticks` and `max_charges` live in the flattened `CooldownConfig` map codec. Group new keys the same way.
 - **Compatibility**: one-charge abilities and saves from before charges behave exactly as before (`charges` and `max_charges` are optional in the saved cooldown).
 
-Dev ability `dash` (3 charges) and `DevChargeGameTests` live in the dev package.
+- **Per-player numbers**: `adjustCooldownTicks`, `adjustMaxCharges`, `adjustEffectDurationTicks` (on `GatedAbility`) and `adjustResourceHoldTicks` (on `Ability`) take the datapack-or-level value and return the player's. Resolve through the `ServerPlayer` overloads in `AbilityConfigs` (guarded and clamped); the cooldown attribute applies after. The player's max charges live in `AbilityData.resolvedMaxCharges` and sync as `Cooldown.full(max)` when nothing is recharging, so the client never recomputes them. `refreshChargeLimits` re-limits on use, trigger, level change, login, respawn, grant, revoke, datapack reload and every 20 ticks; `getCharges` / `getMaxCharges` only read. A max change adds or removes that many available charges (clamped), so toggling an adjustment never refills.
+
+Dev abilities `dash` (3 charges) and `lucky_dash` (every hook, keyed on the Luck attribute), with `DevChargeGameTests` and `DevPlayerAdjustGameTests`, live in the dev package.
 
 ### Marks
 

@@ -53,6 +53,7 @@ public final class DevAbilities {
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "momentum_stride"),
                     new MomentumStrideAbility(momentum));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "dash"), new DashAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "lucky_dash"), new LuckyDashAbility());
             StancePassiveAbility ironStance = new StancePassiveAbility(DevAuras.IRON_STANCE, true);
             StancePassiveAbility berserkStance = new StancePassiveAbility(DevAuras.BERSERK_STANCE, false);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "iron_stance"), ironStance);

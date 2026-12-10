@@ -82,6 +82,11 @@ public final class AbilitySync {
         syncIndicators(player);
         AbilityData abilityData = player.getData(AbilityAttachments.ABILITY_DATA);
         abilityData.getCooldowns().forEach((ability, cooldown) -> syncCooldown(player, ability, cooldown));
+        abilityData.getGrantedLevels().keySet().forEach(ability -> {
+            if (ability instanceof GatedAbility gated && abilityData.getCooldown(gated).isEmpty()) {
+                syncCooldown(player, gated, Cooldown.full(abilityData.getMaxCharges(gated)));
+            }
+        });
         abilityData.getRequirementProgressMap().forEach((ability, progress) -> syncRequirementProgress(player, ability, progress));
         abilityData.getResourcesOldestGainFirst().forEach((ability, state) -> syncResource(player, ability, state));
     }

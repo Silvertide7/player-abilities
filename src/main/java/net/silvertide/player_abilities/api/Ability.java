@@ -63,6 +63,10 @@ public abstract class Ability {
         return Optional.empty();
     }
 
+    public int adjustResourceHoldTicks(ServerPlayer player, int level, int resolvedTicks) {
+        return resolvedTicks;
+    }
+
     public List<ResourceAttributeGrant> getResourceAttributeGrants(int level) {
         return List.of();
     }
