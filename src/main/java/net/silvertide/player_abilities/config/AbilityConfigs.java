@@ -353,11 +353,6 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         generation++;
     }
 
-    public static void clearSyncedConfigs() {
-        configs = Map.of();
-        generation++;
-    }
-
     public static int cooldownTicks(GatedAbility ability, int level) {
         AbilityConfig config = configs.get(ability);
         return config != null && config.cooldown().cooldownTicks().isPresent()

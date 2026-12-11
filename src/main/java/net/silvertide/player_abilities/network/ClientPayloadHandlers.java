@@ -92,7 +92,9 @@ public final class ClientPayloadHandlers {
     }
 
     public static void handleSyncAbilityConfigs(SyncAbilityConfigsPayload payload, IPayloadContext context) {
-        AbilityConfigs.replaceFromSync(payload.configs());
+        if (!context.connection().isMemoryConnection()) {
+            AbilityConfigs.replaceFromSync(payload.configs());
+        }
     }
 
     public static void handleTriggeredActivated(TriggeredActivatedPayload payload, IPayloadContext context) {

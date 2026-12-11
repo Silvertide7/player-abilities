@@ -16,10 +16,14 @@ import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.config.AbilityConfig;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 public final class PuffishSkillsCompat {
@@ -68,45 +72,73 @@ public final class PuffishSkillsCompat {
     }
 
     private static void reconcile(ServerPlayer player) {
+        if (SkillsAPI.streamCategories().findAny().isEmpty()) {
+            PlayerAbilities.LOGGER.debug("Skipping Puffish reconcile for {}: Pufferfish's Skills has no categories loaded",
+                    player.getGameProfile().getName());
+            return;
+        }
         Map<ResourceLocation, LeveledAbility> expectedBySource = new HashMap<>();
+        Set<ResourceLocation> sourcesWithUnreadableSkill = new HashSet<>();
         AbilityRegistry.ABILITIES.forEach(ability -> {
             for (AbilityConfig.PuffishGrant grant : AbilityConfigs.puffishGrants(ability)) {
-                if (hasUnlocked(player, new SkillKey(grant.category(), grant.skill()))) {
-                    expectedBySource.merge(sourceFor(grant, ability),
+                ResourceLocation source = sourceFor(grant, ability);
+                Optional<Boolean> unlocked = readUnlocked(player, new SkillKey(grant.category(), grant.skill()));
+                if (unlocked.isEmpty()) {
+                    sourcesWithUnreadableSkill.add(source);
+                } else if (unlocked.get()) {
+                    expectedBySource.merge(source,
                             new LeveledAbility(ability, grant.abilityLevel()),
                             (existing, incoming) -> incoming.level() > existing.level() ? incoming : existing);
                 }
             }
         });
+        List<String> revoked = new ArrayList<>();
         AbilityAPI.getGrantsBySource(player).forEach((source, abilityLevels) -> {
             if (!source.getNamespace().equals(PlayerAbilities.MOD_ID)
-                    || !source.getPath().startsWith(SOURCE_PATH_PREFIX)) {
+                    || !source.getPath().startsWith(SOURCE_PATH_PREFIX)
+                    || sourcesWithUnreadableSkill.contains(source)) {
                 return;
             }
             LeveledAbility expected = expectedBySource.get(source);
             for (Ability ability : abilityLevels.keySet()) {
-                if (expected == null || expected.ability() != ability) {
-                    AbilityAPI.revoke(player, source, ability);
+                if (expected == null && AbilityAPI.revoke(player, source, ability)) {
+                    revoked.add(ability.getId().toString());
                 }
             }
         });
-        expectedBySource.forEach((source, leveledAbility) ->
-                AbilityAPI.grant(player, source, leveledAbility.ability(), leveledAbility.level()));
+        List<String> desired = new ArrayList<>();
+        List<String> granted = new ArrayList<>();
+        expectedBySource.forEach((source, leveledAbility) -> {
+            String abilityAtLevel = leveledAbility.ability().getId() + "@" + leveledAbility.level();
+            desired.add(abilityAtLevel);
+            if (AbilityAPI.grant(player, source, leveledAbility.ability(), leveledAbility.level())) {
+                granted.add(abilityAtLevel);
+            }
+        });
+        PlayerAbilities.LOGGER.debug("Puffish reconcile for {}: desired {}, granted {}, revoked {}, kept because unreadable {}",
+                player.getGameProfile().getName(), desired, granted, revoked, sourcesWithUnreadableSkill);
     }
 
-    private static boolean hasUnlocked(ServerPlayer player, SkillKey skillKey) {
-        Optional<Category> category = SkillsAPI.getCategory(skillKey.category());
-        if (category.isEmpty()) {
-            PlayerAbilities.LOGGER.warn("player_abilities puffish_grants references unknown Pufferfish category '{}'", skillKey.category());
-            return false;
+    private static Optional<Boolean> readUnlocked(ServerPlayer player, SkillKey skillKey) {
+        try {
+            Optional<Category> category = SkillsAPI.getCategory(skillKey.category());
+            if (category.isEmpty()) {
+                PlayerAbilities.LOGGER.warn("player_abilities puffish_grants references unknown Pufferfish category '{}'; revoking its grants",
+                        skillKey.category());
+                return Optional.of(false);
+            }
+            Optional<Skill> skill = category.get().getSkill(skillKey.skill());
+            if (skill.isEmpty()) {
+                PlayerAbilities.LOGGER.warn("player_abilities puffish_grants references unknown Pufferfish skill '{}' in category '{}'; revoking its grants",
+                        skillKey.skill(), skillKey.category());
+                return Optional.of(false);
+            }
+            return Optional.of(skill.get().getState(player) == Skill.State.UNLOCKED);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.warn("Could not read Pufferfish skill '{}' in category '{}' for {}; keeping its grants",
+                    skillKey.skill(), skillKey.category(), player.getGameProfile().getName(), exception);
+            return Optional.empty();
         }
-        Optional<Skill> skill = category.get().getSkill(skillKey.skill());
-        if (skill.isEmpty()) {
-            PlayerAbilities.LOGGER.warn("player_abilities puffish_grants references unknown Pufferfish skill '{}' in category '{}'",
-                    skillKey.skill(), skillKey.category());
-            return false;
-        }
-        return skill.get().getState(player) == Skill.State.UNLOCKED;
     }
 
     private static ResourceLocation sourceFor(AbilityConfig.PuffishGrant grant, Ability ability) {
