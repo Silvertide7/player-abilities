@@ -9,6 +9,7 @@ import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
+import net.silvertide.player_abilities.api.AbilityResourcePersistence;
 import net.silvertide.player_abilities.api.AbilityUseType;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.PlayerTriggers;
@@ -44,6 +45,14 @@ public final class DevAbilities {
                     new AbilityResourceColors(0xFF3A2A12, 0xFFE0A030, 0xFFFFE070)));
             ResourceLoggingAbility fervor = new ResourceLoggingAbility(new AbilityResource(100, 40, 2,
                     new AbilityResourceColors(0xFF401818, 0xFFD04040, 0xFFFF9090)));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "spoils"),
+                    new ResourceLoggingAbility(AbilityResource.keptWithoutDecay(1000,
+                            new AbilityResourceColors(0xFF3A3010, 0xFFE8C040, 0xFFFFF0A0),
+                            AbilityResourcePersistence.LOGOUT_AND_DEATH)));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "bounty"),
+                    new ResourceLoggingAbility(AbilityResource.keptWithoutDecay(10,
+                            new AbilityResourceColors(0xFF102A3A, 0xFF40B0E0, 0xFFA0E8FF),
+                            AbilityResourcePersistence.LOGOUT)));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo"), tempo);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor"), fervor);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo_leap"),

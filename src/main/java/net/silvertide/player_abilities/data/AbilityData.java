@@ -55,7 +55,10 @@ public class AbilityData {
             ResourceLocation.CODEC.optionalFieldOf("selected")
                     .forGetter(abilityData -> abilityData.getSelected().map(Ability::getId)),
             ResourceLocation.CODEC.listOf().optionalFieldOf("pinned", List.of())
-                    .forGetter(abilityData -> abilityData.pinned.stream().map(Ability::getId).toList())
+                    .forGetter(abilityData -> abilityData.pinned.stream().map(Ability::getId).toList()),
+            Codec.unboundedMap(ResourceLocation.CODEC, AbilityResourceState.SavedResource.CODEC)
+                    .optionalFieldOf("kept_resources", Map.of())
+                    .forGetter(AbilityData::keptResourcesAsIds)
     ).apply(instance, AbilityData::fromSerialized));
 
     public record TriggeredGrant(TriggeredAbility<?> ability, int level) {
@@ -94,7 +97,8 @@ public class AbilityData {
                                               Map<ResourceLocation, RequirementProgress> requirementsByAbilityId,
                                               List<ResourceLocation> disabledPassiveIds,
                                               Optional<ResourceLocation> selectedId,
-                                              List<ResourceLocation> pinnedIds) {
+                                              List<ResourceLocation> pinnedIds,
+                                              Map<ResourceLocation, AbilityResourceState.SavedResource> keptResourcesByAbilityId) {
         AbilityData abilityData = new AbilityData();
         grantLevelsBySource.forEach((source, abilityLevels) -> abilityLevels.forEach((abilityId, level) -> {
             Ability ability = AbilityRegistry.ABILITIES.get(abilityId);
@@ -122,7 +126,23 @@ public class AbilityData {
                 .distinct()
                 .limit(MAX_PINNED_ABILITIES)
                 .forEach(abilityData.pinned::add);
+        keptResourcesByAbilityId.forEach((abilityId, savedResource) -> {
+            Ability ability = AbilityRegistry.ABILITIES.get(abilityId);
+            if (ability != null) {
+                abilityData.resources.put(ability, AbilityResourceState.ofSaved(savedResource));
+            }
+        });
         return abilityData;
+    }
+
+    private Map<ResourceLocation, AbilityResourceState.SavedResource> keptResourcesAsIds() {
+        Map<ResourceLocation, AbilityResourceState.SavedResource> keptResourcesByAbilityId = new LinkedHashMap<>();
+        resources.forEach((ability, state) -> {
+            if (state.getPersistence().survivesLogout() && state.getValue() > 0) {
+                keptResourcesByAbilityId.put(ability.getId(), state.toSaved());
+            }
+        });
+        return keptResourcesByAbilityId;
     }
 
     private Map<ResourceLocation, Map<ResourceLocation, Integer>> grantsAsIds() {
@@ -588,12 +608,14 @@ public class AbilityData {
     }
 
     public void applySyncedResource(Ability ability, AbilityResourceColors colors, int value, int maxValue,
-                                    int holdTicksRemaining, int decayIntervalTicks, int ticksSinceDecayStep) {
+                                    int holdTicksRemaining, int decayIntervalTicks, int ticksSinceDecayStep,
+                                    boolean hidesWhenIdle) {
         AbilityResourceState state = resources.get(ability);
         if (state == null || value > state.getValue()) {
             state = getOrCreateResourceAsNewestGain(ability);
         }
-        state.applySynced(colors, value, maxValue, holdTicksRemaining, decayIntervalTicks, ticksSinceDecayStep);
+        state.applySynced(colors, value, maxValue, holdTicksRemaining, decayIntervalTicks, ticksSinceDecayStep,
+                hidesWhenIdle);
     }
 
     public void applySyncedResourceClear(Ability ability) {
@@ -603,11 +625,11 @@ public class AbilityData {
         }
     }
 
-    public void tickResourcesClient() {
+    public void tickResourcesClient(int idleTicksBeforeHiding) {
         if (resources.isEmpty()) {
             return;
         }
-        resources.values().forEach(AbilityResourceState::tickClientDisplay);
+        resources.values().forEach(state -> state.tickClientDisplay(idleTicksBeforeHiding));
         resources.values().removeIf(AbilityResourceState::isFadedOut);
     }
 

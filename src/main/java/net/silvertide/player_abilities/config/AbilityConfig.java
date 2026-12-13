@@ -17,6 +17,7 @@ import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceAmount;
 import net.silvertide.player_abilities.api.AbilityResourceCost;
+import net.silvertide.player_abilities.api.AbilityResourcePersistence;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
 import net.silvertide.player_abilities.api.ResourceAttributeGrant;
@@ -146,14 +147,17 @@ public record AbilityConfig(Optional<Boolean> enabled,
     }
 
     public record ResourceConfig(Optional<LeveledValue<Integer>> maxValue, Optional<LeveledValue<Integer>> holdTicks,
-                                 Optional<LeveledValue<Integer>> decayIntervalTicks) {
+                                 Optional<LeveledValue<Integer>> decayIntervalTicks,
+                                 Optional<AbilityResourcePersistence> persistence) {
         public static final Codec<ResourceConfig> CODEC = RecordCodecBuilder.create(instance -> instance.group(
                 LeveledValue.codec(ExtraCodecs.POSITIVE_INT).optionalFieldOf("max_value")
                         .forGetter(ResourceConfig::maxValue),
                 LeveledValue.codec(ExtraCodecs.NON_NEGATIVE_INT).optionalFieldOf("hold_ticks")
                         .forGetter(ResourceConfig::holdTicks),
                 LeveledValue.codec(ExtraCodecs.NON_NEGATIVE_INT).optionalFieldOf("decay_interval_ticks")
-                        .forGetter(ResourceConfig::decayIntervalTicks)
+                        .forGetter(ResourceConfig::decayIntervalTicks),
+                AbilityResourcePersistence.CODEC.optionalFieldOf("persistence")
+                        .forGetter(ResourceConfig::persistence)
         ).apply(instance, ResourceConfig::new));
 
         public AbilityResource applyTo(AbilityResource declared, int level) {
@@ -161,7 +165,8 @@ public record AbilityConfig(Optional<Boolean> enabled,
                     maxValue.map(leveled -> leveled.resolve(level)).orElse(declared.maxValue()),
                     holdTicks.map(leveled -> leveled.resolve(level)).orElse(declared.holdTicks()),
                     decayIntervalTicks.map(leveled -> leveled.resolve(level)).orElse(declared.decayIntervalTicks()),
-                    declared.colors());
+                    declared.colors(),
+                    persistence.orElse(declared.persistence()));
         }
     }
 

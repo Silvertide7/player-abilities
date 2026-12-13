@@ -28,6 +28,10 @@ public final class AbilityAttachments {
             "shield_data",
             () -> AttachmentType.builder(ShieldData::new).build());
 
+    public static final Supplier<AttachmentType<SelectionData>> SELECTION_DATA = ATTACHMENT_TYPES.register(
+            "selection_data",
+            () -> AttachmentType.builder(SelectionData::new).build());
+
     private AbilityAttachments() {
     }
 

@@ -73,7 +73,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
             "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
-            RESOURCE_CONFIG_KEY, Set.of("max_value", "hold_ticks", "decay_interval_ticks"),
+            RESOURCE_CONFIG_KEY, Set.of("max_value", "hold_ticks", "decay_interval_ticks", "persistence"),
             RESOURCE_COST_CONFIG_KEY, Set.of("required", "consumed"),
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY, Set.of("attribute", "operation", "threshold", "amount", "amount_at_max", RESOURCE_CONFIG_KEY));
 
@@ -380,10 +380,9 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     }
 
     public static Optional<AbilityResource> resource(ServerPlayer player, Ability ability, int level) {
-        return resource(ability, level).map(resource -> new AbilityResource(resource.maxValue(),
+        return resource(ability, level).map(resource -> resource.withHoldTicks(
                 adjusted(ability, "adjustResourceHoldTicks", resource.holdTicks(), 0,
-                        resolved -> ability.adjustResourceHoldTicks(player, level, resolved)),
-                resource.decayIntervalTicks(), resource.colors()));
+                        resolved -> ability.adjustResourceHoldTicks(player, level, resolved))));
     }
 
     private static int adjusted(Ability ability, String hookName, int resolved, int minimum, IntUnaryOperator hook) {

@@ -34,6 +34,18 @@ A gated ability can hold several uses that recharge one at a time. `GatedAbility
 
 Dev abilities `dash` (3 charges) and `lucky_dash` (every hook, keyed on the Luck attribute), with `DevChargeGameTests` and `DevPlayerAdjustGameTests`, live in the dev package.
 
+### Kept resources
+
+An ability resource can outlive logout and death. `AbilityResource.persistence` (datapack `resource.persistence`) is `NONE` (default: lost on logout and death), `LOGOUT` (kept through logout, lost on death) or `LOGOUT_AND_DEATH`. `AbilityResource.keptWithoutDecay(max, colors, persistence)` is the usual way to declare one.
+
+- **Saving**: `AbilityData.CODEC` writes `kept_resources` (ability id → value and level) for states whose persistence survives logout. Only the value and level are saved; hold and decay progress restart on load.
+- **Loading**: a loaded state has no max, colours or attribute modifiers until `AbilityResources.restoreKeptAfterLoad` runs (login and respawn, after passives are reapplied). It re-reads the config, clamps, restarts the hold, reapplies resource attribute grants, and drops anything the config no longer keeps.
+- **Death and replacement**: `onDeath` clears what does not survive death, then the `copyOnDeath` attachment copy carries the rest through the codec. `onClone` clears on the original only what the codec did not copy, so kept resources get no `onResourceChanged(…, 0)`.
+- **Still lost**: revoking the ability, or turning its passive off, clears the resource whatever its persistence.
+- **HUD**: a kept resource hides after `kept_resource_idle_seconds_before_hiding` (client config, default 10, 0 never hides) without a sync packet for it. Every value change sends one, as does a gain attempt while full, a cast refused for not having enough, a cost that requires but consumes nothing, and `AbilityAPI.showResourceOnHud`. The client decides "kept" from the synced config, so the packet is unchanged. A hidden bar keeps its state and takes no slot in the stack. A resource at 0 has no state, so nothing is shown for it.
+
+Dev resources `spoils` (1000, kept through death) and `bounty` (10 pips, kept through logout) and `DevKeptResourceGameTests` live in the dev package; fill them with `/playerabilities resource set`.
+
 ### Use movement and cast conditions
 
 Rules for charged and channelled uses on `ActiveAbility`, all checked in `AbilityAPI.beginUse` / `tickActiveUse`.
@@ -93,6 +105,20 @@ A damage-absorbing pool an ability places on any living entity, separate from va
 - **Sync and visuals**: `network/ShieldSync` sends a player only their own shields that `showsOnHud`. The HUD status list shows each with a vertical gauge in `getColorRgb`, the `shield.<namespace>.<path>` name, the amount left and a timer. Absorbing sends dust particles in the shield's colour from the server, so mobs need no client state.
 
 Dev shields (`DevShields`: Ward, Fire Ward, Bulwark, Throwing) and `DevShieldGameTests` live in the dev package; in a dev client right-click lapis for Ward and magma cream for Fire Ward, on yourself or on a mob.
+
+### Selections
+
+A highlight a player sees on an entity, a block or a spot on the ground, plus the raycasts that pick one. Everything goes through `api/selection/SelectionAPI`. There is no registry and no type to subclass: a selection is a key, a target and a colour.
+
+- **Finding**: `findEntity(player, range, filter)`, `findLivingEntity`, `findBlock` and `findGround` raycast from the player's eyes. Entities behind a collidable block are not found, nor are the player's own mount and passengers, entities invisible to the player, or anything not `isPickable` (items, XP orbs, most projectiles). There is no aim assist. `findBlock` uses outline shapes (what the crosshair shows); `findGround` uses collision shapes, so it passes through grass. `findGround` on a wall drops to the floor below the hit, up to 8 blocks.
+- **Identity**: one selection per `ResourceLocation` key per player, normally the ability id. Selecting again under the same key replaces it, whatever its kind.
+- **Selecting**: `selectEntity`, `selectBlock`, `selectGround(…, radiusBlocks, …)` take a colour and a duration (`INFINITE_DURATION` is -1). Reselecting the same target only moves the expiry and sends nothing, so an ability can call it every tick while aiming.
+- **Reading**: `getSelectedEntity` / `getSelectedBlock` / `getSelectedGround`, `hasSelection`, `clear`, `clearAll`.
+- **Ending**: on expiry, and for entities when the target dies, unloads or is in another level. All of a player's selections end on respawn and dimension change: the server attachment is not copied to a replacement player and is cleared on dimension change, and the client drops its list on `ClientPlayerNetworkEvent.Clone`. No hooks or events.
+- **Storage**: the `selection_data` attachment is not serialized. Expiry is an absolute game time, so nothing counts down per tick.
+- **Sync and visuals**: only the selecting player is told (`SyncSelectionsPayload`, the whole list without keys on each change). `client/SelectionVisuals` keeps the list in a static, cleared on logout. Entities get the glow outline through the two outline mixins, which ask `client/EntityOutlineColors` (a selection colour wins over a mark colour), and a circle at their feet; ground gets the same circle at the given radius; blocks get a line box around the bounding box of their shape (stairs get a full cube). The circle reuses `AuraVisuals.drawRing` and `AuraRingRenderType`. The line box uses `SelectionOutlineRenderType` rather than `RenderType.lines()`, whose output state would rebind the main render target during the particles stage in Fabulous graphics; circles are flushed before the lines.
+
+Dev items (`DevSelections`) and `DevSelectionGameTests` live in the dev package; in a dev client right-click an amethyst shard to select the entity you look at, flint for a block and a feather for the ground (looking at nothing clears it).
 
 ### Exclusive groups
 

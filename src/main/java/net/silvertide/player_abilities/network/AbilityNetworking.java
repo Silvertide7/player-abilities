@@ -32,5 +32,6 @@ public final class AbilityNetworking {
         registrar.playToClient(SyncAurasPayload.TYPE, SyncAurasPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncAuras);
         registrar.playToClient(SyncIndicatorsPayload.TYPE, SyncIndicatorsPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncIndicators);
         registrar.playToClient(SyncShieldsPayload.TYPE, SyncShieldsPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncShields);
+        registrar.playToClient(SyncSelectionsPayload.TYPE, SyncSelectionsPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncSelections);
     }
 }

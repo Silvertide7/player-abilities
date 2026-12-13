@@ -208,7 +208,7 @@ public final class AbilityAPI {
         }
         Optional<AbilityResourceCost> unmetResourceCost = unmetResourceCost(player, ability, level);
         if (unmetResourceCost.isPresent()) {
-            player.displayClientMessage(notEnoughResourceMessage(unmetResourceCost.get()), true);
+            showUnmetResourceCost(player, unmetResourceCost.get());
             return false;
         }
         if (isOffGroundWhenRequired(player, ability)) {
@@ -373,7 +373,7 @@ public final class AbilityAPI {
         ActiveUse use = activeUse.get();
         Optional<AbilityResourceCost> unmetResourceCost = cancelRequested ? Optional.empty()
                 : unmetResourceCost(player, use.getAbility(), use.getLevel());
-        unmetResourceCost.ifPresent(cost -> player.displayClientMessage(notEnoughResourceMessage(cost), true));
+        unmetResourceCost.ifPresent(cost -> showUnmetResourceCost(player, cost));
         boolean cancelled = cancelRequested || unmetResourceCost.isPresent();
         abilityData.markUseCompleting();
         UseMovementModifiers.remove(player);
@@ -964,6 +964,10 @@ public final class AbilityAPI {
         return AbilityResources.addValue(player, ability, amount);
     }
 
+    public static void showResourceOnHud(ServerPlayer player, Ability ability) {
+        AbilityResources.showOnHud(player, ability);
+    }
+
     public static boolean meetsResourceCost(Player player, AbilityResourceCost cost) {
         return AbilityResources.meetsCost(player, cost);
     }
@@ -977,9 +981,10 @@ public final class AbilityAPI {
                 : AbilityConfigs.resourceCost(ability, level).filter(cost -> !AbilityResources.meetsCost(player, cost));
     }
 
-    private static Component notEnoughResourceMessage(AbilityResourceCost unmetCost) {
-        return Component.translatable("message.player_abilities.not_enough_resource",
-                Component.translatable(unmetCost.holder().getDescriptionId()));
+    private static void showUnmetResourceCost(ServerPlayer player, AbilityResourceCost unmetCost) {
+        player.displayClientMessage(Component.translatable("message.player_abilities.not_enough_resource",
+                Component.translatable(unmetCost.holder().getDescriptionId())), true);
+        AbilityResources.showOnHud(player, unmetCost.holder());
     }
 
     private static void payDeclaredResourceCost(ServerPlayer player, GatedAbility ability, int level) {

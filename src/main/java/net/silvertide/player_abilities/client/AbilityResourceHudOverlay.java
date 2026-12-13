@@ -64,6 +64,9 @@ public final class AbilityResourceHudOverlay implements LayeredDraw.Layer {
                 : guiGraphics.guiHeight() / 2 + offsetBelowCrosshair(minecraft);
         int shownCount = 0;
         for (AbilityResourceState state : resources.reversed().values()) {
+            if (state.fadeAlpha() <= 0) {
+                continue;
+            }
             boolean drawnAsPips = state.getMaxValue() <= LARGEST_MAX_DRAWN_AS_PIPS;
             int height = drawnAsPips ? PIP_HEIGHT : BAR_HEIGHT + 2 * BAR_OUTLINE;
             int top = stacksUpward ? stackCursor - height : stackCursor;

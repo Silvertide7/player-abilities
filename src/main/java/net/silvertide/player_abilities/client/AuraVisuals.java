@@ -79,7 +79,7 @@ public final class AuraVisuals {
         bufferSource.endBatch(AuraRingRenderType.TRANSLUCENT_QUADS_WITHOUT_DEPTH_WRITE);
     }
 
-    private static void drawRing(Matrix4f pose, VertexConsumer vertexConsumer, float radius, int colorRgb) {
+    static void drawRing(Matrix4f pose, VertexConsumer vertexConsumer, float radius, int colorRgb) {
         int bottomColor = FastColor.ARGB32.color(RING_ALPHA_AT_BOTTOM, colorRgb);
         int topColor = FastColor.ARGB32.color(RING_ALPHA_AT_TOP, colorRgb);
         int segmentCount = Mth.clamp(Mth.ceil(radius * RING_SEGMENTS_PER_BLOCK_OF_RADIUS), FEWEST_RING_SEGMENTS,

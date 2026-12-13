@@ -15,6 +15,7 @@ import net.silvertide.player_abilities.api.mark.MarkRegistry;
 import net.silvertide.player_abilities.api.shield.Shield;
 import net.silvertide.player_abilities.api.shield.ShieldRegistry;
 import net.silvertide.player_abilities.client.AbilityNotifications;
+import net.silvertide.player_abilities.client.SelectionVisuals;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.ActiveAura;
@@ -126,7 +127,8 @@ public final class ClientPayloadHandlers {
         } else {
             AbilityConfigs.resource(ability, payload.level()).ifPresent(resource -> abilityData.applySyncedResource(ability,
                     resource.colors(), payload.value(), payload.maxValue(), payload.holdTicksRemaining(),
-                    payload.decayIntervalTicks(), payload.ticksSinceDecayStep()));
+                    payload.decayIntervalTicks(), payload.ticksSinceDecayStep(),
+                    resource.persistence().survivesLogout()));
         }
     }
 
@@ -183,6 +185,10 @@ public final class ClientPayloadHandlers {
         } else {
             player.getData(AbilityAttachments.SHIELD_DATA).replaceSynced(syncedShields);
         }
+    }
+
+    public static void handleSyncSelections(SyncSelectionsPayload payload, IPayloadContext context) {
+        SelectionVisuals.replaceSynced(payload.selections());
     }
 
     public static void handleSyncUseState(SyncUseStatePayload payload, IPayloadContext context) {

@@ -17,6 +17,7 @@ import net.silvertide.player_abilities.network.AbilitySync;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 public final class AbilityResources {
     private AbilityResources() {
@@ -41,8 +42,20 @@ public final class AbilityResources {
     }
 
     public static void payCost(ServerPlayer player, AbilityResourceCost cost) {
-        configuredResource(cost.holder(), holderLevel(getData(player), cost.holder())).ifPresent(resource ->
-                addValue(player, cost.holder(), -cost.consumed().resolve(resource.maxValue())));
+        configuredResource(cost.holder(), holderLevel(getData(player), cost.holder())).ifPresent(resource -> {
+            if (cost.consumed().isNone()) {
+                showOnHud(player, cost.holder());
+            } else {
+                addValue(player, cost.holder(), -cost.consumed().resolve(resource.maxValue()));
+            }
+        });
+    }
+
+    public static void showOnHud(ServerPlayer player, Ability ability) {
+        AbilityResourceState state = getData(player).getResourceState(ability);
+        if (state != null) {
+            AbilitySync.syncResource(player, ability, state);
+        }
     }
 
     public static int setValue(ServerPlayer player, Ability ability, int value) {
@@ -57,12 +70,34 @@ public final class AbilityResources {
         clear(player, getData(player), ability);
     }
 
-    public static void clearAll(ServerPlayer player) {
-        clearAll(player, getData(player));
+    public static void clearAllLostOnLogout(ServerPlayer player) {
+        clearAllMatching(player, getData(player), state -> !state.getPersistence().survivesLogout());
     }
 
-    public static void clearAllLeftOnReplacedPlayer(ServerPlayer replacedPlayer, ServerPlayer replacementPlayer) {
-        clearAll(replacementPlayer, getData(replacedPlayer));
+    public static void clearAllLostOnDeath(ServerPlayer player) {
+        clearAllMatching(player, getData(player), state -> !state.getPersistence().survivesDeath());
+    }
+
+    public static void clearAllNotCopiedToReplacementPlayer(ServerPlayer replacedPlayer, ServerPlayer replacementPlayer) {
+        clearAllMatching(replacementPlayer, getData(replacedPlayer), state -> !state.getPersistence().survivesLogout());
+    }
+
+    public static void restoreKeptAfterLoad(ServerPlayer player) {
+        AbilityData abilityData = getData(player);
+        for (Ability ability : heldAbilities(abilityData)) {
+            int level = holderLevel(abilityData, ability);
+            Optional<AbilityResource> resource = configuredResource(player, ability, level);
+            if (resource.isEmpty() || !resource.get().persistence().survivesLogout()) {
+                clear(player, abilityData, ability);
+                continue;
+            }
+            storeValue(player, abilityData, ability, level, resource.get(),
+                    clampToMaxValue(resource.get(), abilityData.getResourceValue(ability)), true);
+            AbilityResourceState state = abilityData.getResourceState(ability);
+            if (state != null) {
+                ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), resource.get().maxValue());
+            }
+        }
     }
 
     public static void reclampToLevel(ServerPlayer player, Ability ability, int level) {
@@ -136,9 +171,13 @@ public final class AbilityResources {
         }
     }
 
-    private static void clearAll(ServerPlayer player, AbilityData abilityData) {
+    private static void clearAllMatching(ServerPlayer player, AbilityData abilityData,
+                                         Predicate<AbilityResourceState> shouldClear) {
         for (Ability ability : heldAbilities(abilityData)) {
-            clear(player, abilityData, ability);
+            AbilityResourceState state = abilityData.getResourceState(ability);
+            if (state != null && shouldClear.test(state)) {
+                clear(player, abilityData, ability);
+            }
         }
     }
 

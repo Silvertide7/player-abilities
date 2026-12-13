@@ -44,6 +44,7 @@ public final class AbilityClientConfig {
     public static final ModConfigSpec.EnumValue<StatusDisplay> HUD_STATUS_DISPLAY;
     public static final ModConfigSpec.BooleanValue HUD_STATUS_LABELS;
     public static final ModConfigSpec.EnumValue<ResourcePosition> RESOURCE_POSITION;
+    public static final ModConfigSpec.IntValue KEPT_RESOURCE_IDLE_SECONDS_BEFORE_HIDING;
 
     static {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
@@ -75,6 +76,10 @@ public final class AbilityClientConfig {
                         "HOTBAR - centred above the hotbar, clear of the XP bar and the held item name.",
                         "OFF - hidden.")
                 .defineEnum("resource_position", ResourcePosition.CROSSHAIR);
+        KEPT_RESOURCE_IDLE_SECONDS_BEFORE_HIDING = builder
+                .comment("Seconds a resource that is kept through logout stays on screen after it last changed or an ability tried to use or add to it.",
+                        "0 keeps it on screen whenever it holds a value. Resources that are lost on logout are always shown while they hold a value.")
+                .defineInRange("kept_resource_idle_seconds_before_hiding", 10, 0, 3600);
         SPEC = builder.build();
     }
 
