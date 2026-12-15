@@ -74,8 +74,23 @@ public final class SelectionAPI {
 
     public static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target, int colorRgb,
                                        int durationTicks) {
-        return isSelectableEntity(player, target)
-                && select(player, key, new Selection.OfEntity(target.getId(), colorRgb), durationTicks);
+        return selectEntity(player, key, target, Optional.empty(), colorRgb, durationTicks);
+    }
+
+    public static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target, float circleRadiusBlocks,
+                                       int colorRgb, int durationTicks) {
+        return isUsableRadius(circleRadiusBlocks)
+                && selectEntity(player, key, target, Optional.of(circleRadiusBlocks), colorRgb, durationTicks);
+    }
+
+    private static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target,
+                                        Optional<Float> circleRadiusBlocks, int colorRgb, int durationTicks) {
+        return isSelectableEntity(player, target) && select(player, key,
+                new Selection.OfEntity(target.getId(), circleRadiusBlocks, colorRgb), durationTicks);
+    }
+
+    private static boolean isUsableRadius(float radiusBlocks) {
+        return Float.isFinite(radiusBlocks) && radiusBlocks > 0;
     }
 
     public static boolean selectBlock(ServerPlayer player, ResourceLocation key, BlockPos blockPos, int colorRgb,
@@ -85,7 +100,7 @@ public final class SelectionAPI {
 
     public static boolean selectGround(ServerPlayer player, ResourceLocation key, Vec3 groundPosition, float radiusBlocks,
                                        int colorRgb, int durationTicks) {
-        return Float.isFinite(radiusBlocks) && radiusBlocks > 0
+        return isUsableRadius(radiusBlocks)
                 && select(player, key, new Selection.OfGround(groundPosition, radiusBlocks, colorRgb), durationTicks);
     }
 

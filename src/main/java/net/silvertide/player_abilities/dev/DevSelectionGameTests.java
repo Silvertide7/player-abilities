@@ -111,6 +111,9 @@ public final class DevSelectionGameTests {
         removedPig.discard();
         helper.assertTrue(!SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, removedPig,
                 DevSelections.ENTITY_COLOR_RGB, SelectionAPI.INFINITE_DURATION), "removed entity was selected");
+        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, ABOVE_FLOOR_POSITION);
+        helper.assertTrue(!SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig, 0f,
+                DevSelections.ENTITY_COLOR_RGB, SelectionAPI.INFINITE_DURATION), "zero entity circle radius was accepted");
         helper.assertTrue(!SelectionAPI.selectBlock(player, DevSelections.BLOCK_KEY, floor,
                 DevSelections.BLOCK_COLOR_RGB, 0), "zero duration was accepted");
         helper.assertTrue(!SelectionAPI.selectGround(player, DevSelections.GROUND_KEY, Vec3.atBottomCenterOf(floor), 0,
@@ -124,7 +127,9 @@ public final class DevSelectionGameTests {
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
     public static void everySelectionKindSurvivesTheNetworkCodec(GameTestHelper helper) {
         List<Selection> selections = List.of(
-                new Selection.OfEntity(7, DevSelections.ENTITY_COLOR_RGB),
+                new Selection.OfEntity(7, Optional.empty(), DevSelections.ENTITY_COLOR_RGB),
+                new Selection.OfEntity(8, Optional.of(DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS),
+                        DevSelections.ENTITY_COLOR_RGB),
                 new Selection.OfBlock(new BlockPos(1, -2, 3), DevSelections.BLOCK_COLOR_RGB),
                 new Selection.OfGround(new Vec3(1.5, -2.25, 3.125), DevSelections.GROUND_RADIUS_BLOCKS,
                         DevSelections.GROUND_COLOR_RGB));
@@ -132,6 +137,27 @@ public final class DevSelectionGameTests {
         SyncSelectionsPayload.STREAM_CODEC.encode(buffer, new SyncSelectionsPayload(selections));
         helper.assertTrue(SyncSelectionsPayload.STREAM_CODEC.decode(buffer).selections().equals(selections),
                 "selections changed across the network codec");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void entityCircleRadiusIsStoredAndReplacedByReselecting(GameTestHelper helper) {
+        ServerPlayer player = spawnPlayerAboveFloorPositionLookingDown(helper);
+        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, ABOVE_FLOOR_POSITION);
+        Selection fittedToHitbox = new Selection.OfEntity(pig.getId(), Optional.empty(), DevSelections.ENTITY_COLOR_RGB);
+        Selection wide = new Selection.OfEntity(pig.getId(), Optional.of(DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS),
+                DevSelections.ENTITY_COLOR_RGB);
+        SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig, DevSelections.ENTITY_COLOR_RGB,
+                SelectionAPI.INFINITE_DURATION);
+        helper.assertTrue(fittedToHitbox.equals(player.getData(AbilityAttachments.SELECTION_DATA)
+                .get(DevSelections.ENTITY_KEY)), "selection without a radius was not stored as fitted to the hitbox");
+        helper.assertTrue(SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig,
+                DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS, DevSelections.ENTITY_COLOR_RGB,
+                SelectionAPI.INFINITE_DURATION), "entity was not selected with a circle radius");
+        helper.assertTrue(wide.equals(player.getData(AbilityAttachments.SELECTION_DATA).get(DevSelections.ENTITY_KEY)),
+                "reselecting with a circle radius did not replace the selection");
+        helper.assertTrue(player.getData(AbilityAttachments.SELECTION_DATA).putAndCheckSelectionChanged(
+                DevSelections.ENTITY_KEY, fittedToHitbox, Long.MAX_VALUE), "a changed circle radius was not seen as a change");
         helper.succeed();
     }
 

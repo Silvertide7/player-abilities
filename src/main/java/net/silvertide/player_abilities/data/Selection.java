@@ -7,6 +7,8 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.network.codec.NeoForgeStreamCodecs;
 
+import java.util.Optional;
+
 public sealed interface Selection {
     StreamCodec<FriendlyByteBuf, Selection> STREAM_CODEC = NeoForgeStreamCodecs.enumCodec(Kind.class)
             .dispatch(Selection::kind, kind -> switch (kind) {
@@ -25,9 +27,10 @@ public sealed interface Selection {
         GROUND
     }
 
-    record OfEntity(int entityId, int colorRgb) implements Selection {
+    record OfEntity(int entityId, Optional<Float> circleRadiusBlocks, int colorRgb) implements Selection {
         private static final StreamCodec<FriendlyByteBuf, OfEntity> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, OfEntity::entityId,
+                ByteBufCodecs.optional(ByteBufCodecs.FLOAT), OfEntity::circleRadiusBlocks,
                 ByteBufCodecs.INT, OfEntity::colorRgb,
                 OfEntity::new);
 

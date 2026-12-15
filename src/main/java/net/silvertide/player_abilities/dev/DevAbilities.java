@@ -1,6 +1,8 @@
 package net.silvertide.player_abilities.dev;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.registries.RegisterEvent;
@@ -8,16 +10,21 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.AbilityResourceAmount;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
 import net.silvertide.player_abilities.api.AbilityResourcePersistence;
 import net.silvertide.player_abilities.api.AbilityUseType;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.PlayerTriggers;
+import net.silvertide.player_abilities.api.ResourceAttributeGrant;
 import net.silvertide.player_abilities.api.UseMovement;
+
+import java.util.List;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
 public final class DevAbilities {
     public static final String DEV_NAMESPACE = "player_abilities_dev";
+    public static final double BOUNTY_ARMOR_TOUGHNESS_WHILE_HOLDING_ANY = 1.0;
 
     private DevAbilities() {
     }
@@ -52,7 +59,10 @@ public final class DevAbilities {
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "bounty"),
                     new ResourceLoggingAbility(AbilityResource.keptWithoutDecay(10,
                             new AbilityResourceColors(0xFF102A3A, 0xFF40B0E0, 0xFFA0E8FF),
-                            AbilityResourcePersistence.LOGOUT)));
+                            AbilityResourcePersistence.LOGOUT),
+                            List.of(ResourceAttributeGrant.atThreshold(Attributes.ARMOR_TOUGHNESS,
+                                    AttributeModifier.Operation.ADD_VALUE, AbilityResourceAmount.flat(1),
+                                    BOUNTY_ARMOR_TOUGHNESS_WHILE_HOLDING_ANY))));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo"), tempo);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor"), fervor);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "tempo_leap"),

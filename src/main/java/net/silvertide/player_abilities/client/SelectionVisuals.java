@@ -31,7 +31,6 @@ public final class SelectionVisuals {
     private static final float RING_LIFT_ABOVE_GROUND = 0.02f;
     private static final float ENTITY_RING_MARGIN_AROUND_HITBOX = 0.25f;
     private static final int DISC_ALPHA = 0x38;
-    private static final int DISC_SEGMENTS = 32;
     private static final double BLOCK_OUTLINE_INFLATION = 0.003;
     private static final AABB FULL_BLOCK = new AABB(0, 0, 0, 1, 1, 1);
 
@@ -101,7 +100,8 @@ public final class SelectionVisuals {
         }
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(entity));
         drawGroundCircle(poseStack, bufferSource, entity.getPosition(partialTick).subtract(cameraPosition),
-                entity.getBbWidth() / 2 + ENTITY_RING_MARGIN_AROUND_HITBOX, ofEntity.colorRgb());
+                ofEntity.circleRadiusBlocks().orElse(entity.getBbWidth() / 2 + ENTITY_RING_MARGIN_AROUND_HITBOX),
+                ofEntity.colorRgb());
     }
 
     private static void drawBlockOutline(PoseStack poseStack, MultiBufferSource bufferSource, ClientLevel level,
@@ -126,9 +126,10 @@ public final class SelectionVisuals {
         VertexConsumer vertexConsumer = bufferSource.getBuffer(AuraRingRenderType.TRANSLUCENT_QUADS_WITHOUT_DEPTH_WRITE);
         AuraVisuals.drawRing(pose, vertexConsumer, radius, colorRgb);
         int discColor = FastColor.ARGB32.color(DISC_ALPHA, colorRgb);
-        for (int segmentIndex = 0; segmentIndex < DISC_SEGMENTS; segmentIndex++) {
-            float startAngle = Mth.TWO_PI * segmentIndex / DISC_SEGMENTS;
-            float endAngle = Mth.TWO_PI * (segmentIndex + 1) / DISC_SEGMENTS;
+        int segmentCount = AuraVisuals.ringSegmentCount(radius);
+        for (int segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++) {
+            float startAngle = Mth.TWO_PI * segmentIndex / segmentCount;
+            float endAngle = Mth.TWO_PI * (segmentIndex + 1) / segmentCount;
             vertexConsumer.addVertex(pose, 0, 0, 0).setColor(discColor);
             vertexConsumer.addVertex(pose, Mth.cos(startAngle) * radius, 0, Mth.sin(startAngle) * radius).setColor(discColor);
             vertexConsumer.addVertex(pose, Mth.cos(endAngle) * radius, 0, Mth.sin(endAngle) * radius).setColor(discColor);

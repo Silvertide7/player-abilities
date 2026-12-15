@@ -14,10 +14,12 @@ import net.neoforged.neoforge.client.event.RegisterGuiLayersEvent;
 import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
+import net.silvertide.player_abilities.api.ResourceBarSegment;
 import net.silvertide.player_abilities.config.AbilityClientConfig;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityResourceState;
 
+import java.util.List;
 import java.util.SequencedMap;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID, value = Dist.CLIENT)
@@ -93,14 +95,13 @@ public final class AbilityResourceHudOverlay implements LayeredDraw.Layer {
     }
 
     private static void renderPips(GuiGraphics guiGraphics, AbilityResourceState state, int centerX, int top) {
-        int filledColor = filledColor(state);
         int emptyColor = emptyColor(state);
         float displayedValue = state.displayedValueWithDecayDrain();
         int rowWidth = state.getMaxValue() * (PIP_WIDTH + PIP_GAP) - PIP_GAP;
         int pipX = centerX - rowWidth / 2;
         for (int pip = 0; pip < state.getMaxValue(); pip++) {
             int filledWidth = Mth.ceil(PIP_WIDTH * Mth.clamp(displayedValue - pip, 0.0f, 1.0f));
-            guiGraphics.fill(pipX, top, pipX + filledWidth, top + PIP_HEIGHT, filledColor);
+            guiGraphics.fill(pipX, top, pipX + filledWidth, top + PIP_HEIGHT, pipColor(state, pip));
             guiGraphics.fill(pipX + filledWidth, top, pipX + PIP_WIDTH, top + PIP_HEIGHT, emptyColor);
             pipX += PIP_WIDTH + PIP_GAP;
         }
@@ -112,8 +113,51 @@ public final class AbilityResourceHudOverlay implements LayeredDraw.Layer {
         int filledWidth = Mth.ceil(BAR_WIDTH * Mth.clamp(state.displayedValueWithDecayDrain() / state.getMaxValue(), 0.0f, 1.0f));
         guiGraphics.renderOutline(barX - BAR_OUTLINE, top, BAR_WIDTH + 2 * BAR_OUTLINE, BAR_HEIGHT + 2 * BAR_OUTLINE,
                 scaleAlpha(state.getColors().frameArgb(), state.fadeAlpha()));
-        guiGraphics.fill(barX, barY, barX + filledWidth, barY + BAR_HEIGHT, filledColor(state));
+        fillBarInSegmentColors(guiGraphics, state, barX, barY, filledWidth);
         guiGraphics.fill(barX + filledWidth, barY, barX + BAR_WIDTH, barY + BAR_HEIGHT, emptyColor(state));
+    }
+
+    private static void fillBarInSegmentColors(GuiGraphics guiGraphics, AbilityResourceState state, int barX, int barY,
+                                               int filledWidth) {
+        List<ResourceBarSegment> segments = state.getBarSegments();
+        if (segments.isEmpty()) {
+            guiGraphics.fill(barX, barY, barX + filledWidth, barY + BAR_HEIGHT, filledColor(state));
+            return;
+        }
+        long totalAmount = totalAmount(segments);
+        long amountDrawn = 0;
+        int segmentLeft = barX;
+        for (ResourceBarSegment segment : segments) {
+            amountDrawn += segment.amount();
+            int segmentRight = barX + (int) (filledWidth * amountDrawn / totalAmount);
+            guiGraphics.fill(segmentLeft, barY, segmentRight, barY + BAR_HEIGHT,
+                    scaleAlpha(segment.colorArgb(), state.fadeAlpha()));
+            segmentLeft = segmentRight;
+        }
+    }
+
+    private static int pipColor(AbilityResourceState state, int pip) {
+        List<ResourceBarSegment> segments = state.getBarSegments();
+        if (segments.isEmpty()) {
+            return filledColor(state);
+        }
+        double amountAtPipCenter = (pip + 0.5) / Math.max(1, state.getValue()) * totalAmount(segments);
+        long amountPassed = 0;
+        for (ResourceBarSegment segment : segments) {
+            amountPassed += segment.amount();
+            if (amountPassed > amountAtPipCenter) {
+                return scaleAlpha(segment.colorArgb(), state.fadeAlpha());
+            }
+        }
+        return scaleAlpha(segments.getLast().colorArgb(), state.fadeAlpha());
+    }
+
+    private static long totalAmount(List<ResourceBarSegment> segments) {
+        long totalAmount = 0;
+        for (ResourceBarSegment segment : segments) {
+            totalAmount += segment.amount();
+        }
+        return totalAmount;
     }
 
     private static int filledColor(AbilityResourceState state) {

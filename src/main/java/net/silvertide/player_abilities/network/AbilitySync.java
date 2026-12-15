@@ -69,7 +69,11 @@ public final class AbilitySync {
     public static void syncResource(ServerPlayer player, Ability ability, AbilityResourceState state) {
         PacketDistributor.sendToPlayer(player, new SyncResourcePayload(ability.getId(), state.getLevel(), state.getValue(),
                 state.getMaxValue(), state.getHoldTicksRemaining(), state.getDecayIntervalTicks(),
-                state.getTicksSinceDecayStep()));
+                state.getTicksSinceDecayStep(), state.getBarSegments()));
+    }
+
+    public static void syncResourceShownEmpty(ServerPlayer player, Ability ability, int level, int maxValue) {
+        PacketDistributor.sendToPlayer(player, SyncResourcePayload.shownEmpty(ability.getId(), level, maxValue));
     }
 
     public static void syncResourceCleared(ServerPlayer player, Ability ability) {

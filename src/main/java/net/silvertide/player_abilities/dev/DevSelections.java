@@ -2,6 +2,7 @@ package net.silvertide.player_abilities.dev;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.neoforged.bus.api.SubscribeEvent;
@@ -19,10 +20,20 @@ public final class DevSelections {
     static final int BLOCK_COLOR_RGB = 0xFFD040;
     static final int GROUND_COLOR_RGB = 0x40C0FF;
     static final float GROUND_RADIUS_BLOCKS = 1.5f;
+    static final float WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS = 3f;
     private static final double RANGE_BLOCKS = 24;
     private static final int GROUND_DURATION_TICKS = 200;
 
     private DevSelections() {
+    }
+
+    private static void selectEntityWithAWideCircleWhenSneaking(ServerPlayer player, LivingEntity target) {
+        if (player.isShiftKeyDown()) {
+            SelectionAPI.selectEntity(player, ENTITY_KEY, target, WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS, ENTITY_COLOR_RGB,
+                    SelectionAPI.INFINITE_DURATION);
+        } else {
+            SelectionAPI.selectEntity(player, ENTITY_KEY, target, ENTITY_COLOR_RGB, SelectionAPI.INFINITE_DURATION);
+        }
     }
 
     @SubscribeEvent
@@ -33,8 +44,7 @@ public final class DevSelections {
         ItemStack usedItem = event.getItemStack();
         if (usedItem.is(Items.AMETHYST_SHARD)) {
             SelectionAPI.findLivingEntity(player, RANGE_BLOCKS).ifPresentOrElse(
-                    target -> SelectionAPI.selectEntity(player, ENTITY_KEY, target, ENTITY_COLOR_RGB,
-                            SelectionAPI.INFINITE_DURATION),
+                    target -> selectEntityWithAWideCircleWhenSneaking(player, target),
                     () -> SelectionAPI.clear(player, ENTITY_KEY));
         } else if (usedItem.is(Items.FLINT)) {
             SelectionAPI.findBlock(player, RANGE_BLOCKS).ifPresentOrElse(

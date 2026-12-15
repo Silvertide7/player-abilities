@@ -9,6 +9,7 @@ import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
+import net.silvertide.player_abilities.api.ResourceBarSegment;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.api.GatedAbility;
@@ -57,7 +58,7 @@ public class AbilityData {
             ResourceLocation.CODEC.listOf().optionalFieldOf("pinned", List.of())
                     .forGetter(abilityData -> abilityData.pinned.stream().map(Ability::getId).toList()),
             Codec.unboundedMap(ResourceLocation.CODEC, AbilityResourceState.SavedResource.CODEC)
-                    .optionalFieldOf("kept_resources", Map.of())
+                    .lenientOptionalFieldOf("kept_resources", Map.of())
                     .forGetter(AbilityData::keptResourcesAsIds)
     ).apply(instance, AbilityData::fromSerialized));
 
@@ -138,7 +139,8 @@ public class AbilityData {
     private Map<ResourceLocation, AbilityResourceState.SavedResource> keptResourcesAsIds() {
         Map<ResourceLocation, AbilityResourceState.SavedResource> keptResourcesByAbilityId = new LinkedHashMap<>();
         resources.forEach((ability, state) -> {
-            if (state.getPersistence().survivesLogout() && state.getValue() > 0) {
+            boolean isKept = AbilityConfigs.resourcePersistence(ability, state.getLevel()).survivesLogout();
+            if (isKept && state.getValue() > 0) {
                 keptResourcesByAbilityId.put(ability.getId(), state.toSaved());
             }
         });
@@ -609,13 +611,13 @@ public class AbilityData {
 
     public void applySyncedResource(Ability ability, AbilityResourceColors colors, int value, int maxValue,
                                     int holdTicksRemaining, int decayIntervalTicks, int ticksSinceDecayStep,
-                                    boolean hidesWhenIdle) {
+                                    boolean hidesWhenIdle, List<ResourceBarSegment> barSegments) {
         AbilityResourceState state = resources.get(ability);
         if (state == null || value > state.getValue()) {
             state = getOrCreateResourceAsNewestGain(ability);
         }
         state.applySynced(colors, value, maxValue, holdTicksRemaining, decayIntervalTicks, ticksSinceDecayStep,
-                hidesWhenIdle);
+                hidesWhenIdle, barSegments);
     }
 
     public void applySyncedResourceClear(Ability ability) {

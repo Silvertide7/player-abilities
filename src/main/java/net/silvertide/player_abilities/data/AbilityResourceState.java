@@ -8,9 +8,10 @@ import net.minecraft.util.ExtraCodecs;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceColors;
-import net.silvertide.player_abilities.api.AbilityResourcePersistence;
+import net.silvertide.player_abilities.api.ResourceBarSegment;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 public final class AbilityResourceState {
@@ -22,6 +23,7 @@ public final class AbilityResourceState {
     }
 
     private static final int FADE_TICKS = 4;
+    private static final int TICKS_AN_EMPTY_BAR_IS_SHOWN_WHEN_IDLE_HIDING_IS_OFF = 200;
 
     private int value;
     private int level;
@@ -30,10 +32,11 @@ public final class AbilityResourceState {
     private int decayIntervalTicks;
     private int ticksSinceDecayStep;
     private int fadeTicks;
-    private int ticksSinceLastSync;
+    private int idleTicks;
     private boolean hidesWhenIdle;
-    private AbilityResourcePersistence persistence = AbilityResourcePersistence.NONE;
+    private boolean isShownWhileEmpty;
     private AbilityResourceColors colors;
+    private List<ResourceBarSegment> barSegments = List.of();
     private final Map<ResourceLocation, Holder<Attribute>> appliedAttributeModifiers = new HashMap<>();
 
     public int getValue() {
@@ -64,6 +67,14 @@ public final class AbilityResourceState {
         return colors;
     }
 
+    public List<ResourceBarSegment> getBarSegments() {
+        return barSegments;
+    }
+
+    public void setBarSegments(List<ResourceBarSegment> newBarSegments) {
+        barSegments = newBarSegments;
+    }
+
     public Map<ResourceLocation, Holder<Attribute>> getAppliedAttributeModifiers() {
         return appliedAttributeModifiers;
     }
@@ -72,7 +83,6 @@ public final class AbilityResourceState {
         AbilityResourceState state = new AbilityResourceState();
         state.value = saved.value();
         state.level = saved.level();
-        state.persistence = AbilityResourcePersistence.LOGOUT;
         return state;
     }
 
@@ -80,14 +90,9 @@ public final class AbilityResourceState {
         return new SavedResource(value, level);
     }
 
-    public AbilityResourcePersistence getPersistence() {
-        return persistence;
-    }
-
     public void store(int newValue, int newLevel, AbilityResource resource) {
         value = newValue;
         level = newLevel;
-        persistence = resource.persistence();
         maxValue = resource.maxValue();
         decayIntervalTicks = resource.decayIntervalTicks();
         ticksSinceDecayStep = Math.min(ticksSinceDecayStep, Math.max(0, decayIntervalTicks - 1));
@@ -116,9 +121,12 @@ public final class AbilityResourceState {
 
     public void applySynced(AbilityResourceColors syncedColors, int syncedValue, int syncedMaxValue,
                             int syncedHoldTicksRemaining, int syncedDecayIntervalTicks,
-                            int syncedTicksSinceDecayStep, boolean syncedHidesWhenIdle) {
+                            int syncedTicksSinceDecayStep, boolean syncedHidesWhenIdle,
+                            List<ResourceBarSegment> syncedBarSegments) {
+        barSegments = syncedBarSegments;
         hidesWhenIdle = syncedHidesWhenIdle;
-        ticksSinceLastSync = 0;
+        isShownWhileEmpty = syncedValue <= 0;
+        idleTicks = 0;
         colors = syncedColors;
         value = syncedValue;
         maxValue = syncedMaxValue;
@@ -128,6 +136,7 @@ public final class AbilityResourceState {
     }
 
     public void applySyncedClear() {
+        isShownWhileEmpty = false;
         value = 0;
         holdTicksRemaining = 0;
         ticksSinceDecayStep = 0;
@@ -139,12 +148,15 @@ public final class AbilityResourceState {
         } else if (value > 0 && ticksSinceDecayStep < decayIntervalTicks) {
             ticksSinceDecayStep++;
         }
-        boolean isHiddenForBeingIdle = hidesWhenIdle && idleTicksBeforeHiding > 0
-                && ticksSinceLastSync >= idleTicksBeforeHiding;
+        boolean isEmptyBarWithIdleHidingOff = value <= 0 && idleTicksBeforeHiding <= 0;
+        int ticksBeforeHiding = isEmptyBarWithIdleHidingOff ? TICKS_AN_EMPTY_BAR_IS_SHOWN_WHEN_IDLE_HIDING_IS_OFF
+                : idleTicksBeforeHiding;
+        boolean isHiddenForBeingIdle = hidesWhenIdle && ticksBeforeHiding > 0 && idleTicks >= ticksBeforeHiding;
         if (!isHiddenForBeingIdle) {
-            ticksSinceLastSync++;
+            idleTicks++;
         }
-        fadeTicks = value > 0 && !isHiddenForBeingIdle ? Math.min(FADE_TICKS, fadeTicks + 1) : Math.max(0, fadeTicks - 1);
+        boolean isShown = (value > 0 || isShownWhileEmpty) && !isHiddenForBeingIdle;
+        fadeTicks = isShown ? Math.min(FADE_TICKS, fadeTicks + 1) : Math.max(0, fadeTicks - 1);
     }
 
     public boolean isFadedOut() {

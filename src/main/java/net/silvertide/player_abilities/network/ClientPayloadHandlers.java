@@ -128,7 +128,7 @@ public final class ClientPayloadHandlers {
             AbilityConfigs.resource(ability, payload.level()).ifPresent(resource -> abilityData.applySyncedResource(ability,
                     resource.colors(), payload.value(), payload.maxValue(), payload.holdTicksRemaining(),
                     payload.decayIntervalTicks(), payload.ticksSinceDecayStep(),
-                    resource.persistence().survivesLogout()));
+                    resource.persistence().survivesLogout(), payload.barSegments()));
         }
     }
 

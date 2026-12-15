@@ -7,6 +7,8 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceCost;
+import net.silvertide.player_abilities.api.AbilityResourcePersistence;
+import net.silvertide.player_abilities.api.ResourceBarSegment;
 import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
@@ -52,10 +54,33 @@ public final class AbilityResources {
     }
 
     public static void showOnHud(ServerPlayer player, Ability ability) {
-        AbilityResourceState state = getData(player).getResourceState(ability);
-        if (state != null) {
+        AbilityData abilityData = getData(player);
+        int level = holderLevel(abilityData, ability);
+        Optional<AbilityResource> keptResource = configuredResource(ability, level)
+                .filter(resource -> resource.persistence().survivesLogout());
+        if (keptResource.isEmpty()) {
+            return;
+        }
+        AbilityResourceState state = abilityData.getResourceState(ability);
+        if (state == null) {
+            AbilitySync.syncResourceShownEmpty(player, ability, level, keptResource.get().maxValue());
+        } else {
             AbilitySync.syncResource(player, ability, state);
         }
+    }
+
+    public static boolean setBarSegments(ServerPlayer player, Ability ability, List<ResourceBarSegment> segments) {
+        AbilityResourceState state = getData(player).getResourceState(ability);
+        if (state == null) {
+            return false;
+        }
+        List<ResourceBarSegment> drawableSegments = segments.stream().filter(segment -> segment.amount() > 0)
+                .limit(ResourceBarSegment.MOST_SEGMENTS_PER_BAR).toList();
+        if (!drawableSegments.equals(state.getBarSegments())) {
+            state.setBarSegments(drawableSegments);
+            AbilitySync.syncResource(player, ability, state);
+        }
+        return true;
     }
 
     public static int setValue(ServerPlayer player, Ability ability, int value) {
@@ -70,33 +95,59 @@ public final class AbilityResources {
         clear(player, getData(player), ability);
     }
 
+    public static void clearOrRefreshAfterPassiveSwitched(ServerPlayer player, PassiveAbility passive) {
+        AbilityData abilityData = getData(player);
+        int level = holderLevel(abilityData, passive);
+        AbilityResourceState state = abilityData.getResourceState(passive);
+        Optional<AbilityResource> resource = configuredResource(passive, level);
+        if (resource.isEmpty()) {
+            clear(player, abilityData, passive);
+        } else if (state != null) {
+            ResourceAttributeModifiers.refresh(player, passive, state, state.getValue(), resource.get().maxValue());
+        }
+    }
+
     public static void clearAllLostOnLogout(ServerPlayer player) {
-        clearAllMatching(player, getData(player), state -> !state.getPersistence().survivesLogout());
+        clearAllMatching(player, getData(player), persistence -> !persistence.survivesLogout());
     }
 
     public static void clearAllLostOnDeath(ServerPlayer player) {
-        clearAllMatching(player, getData(player), state -> !state.getPersistence().survivesDeath());
+        clearAllMatching(player, getData(player), persistence -> !persistence.survivesDeath());
     }
 
-    public static void clearAllNotCopiedToReplacementPlayer(ServerPlayer replacedPlayer, ServerPlayer replacementPlayer) {
-        clearAllMatching(replacementPlayer, getData(replacedPlayer), state -> !state.getPersistence().survivesLogout());
+    public static void clearAllLostWhenPlayerIsReplaced(ServerPlayer replacedPlayer, ServerPlayer replacementPlayer,
+                                                        boolean wasDeath) {
+        Predicate<AbilityResourcePersistence> isLost = wasDeath
+                ? persistence -> !persistence.survivesDeath()
+                : persistence -> !persistence.survivesLogout();
+        AbilityData replacementData = getData(replacementPlayer);
+        for (Ability ability : heldAbilities(replacementData)) {
+            if (isLost.test(persistenceOf(ability, replacementData.getResourceState(ability)))) {
+                replacementData.removeResource(ability);
+            }
+        }
+        clearAllMatching(replacementPlayer, getData(replacedPlayer), isLost);
     }
 
     public static void restoreKeptAfterLoad(ServerPlayer player) {
         AbilityData abilityData = getData(player);
         for (Ability ability : heldAbilities(abilityData)) {
+            AbilityResourceState state = abilityData.getResourceState(ability);
+            if (state == null) {
+                continue;
+            }
             int level = holderLevel(abilityData, ability);
-            Optional<AbilityResource> resource = configuredResource(player, ability, level);
-            if (resource.isEmpty() || !resource.get().persistence().survivesLogout()) {
+            Optional<AbilityResource> keptResource = configuredResource(player, ability, level)
+                    .filter(resource -> resource.persistence().survivesLogout());
+            int restoredValue = keptResource.map(resource -> clampToMaxValue(resource, state.getValue())).orElse(0);
+            if (restoredValue == 0) {
                 clear(player, abilityData, ability);
                 continue;
             }
-            storeValue(player, abilityData, ability, level, resource.get(),
-                    clampToMaxValue(resource.get(), abilityData.getResourceValue(ability)), true);
-            AbilityResourceState state = abilityData.getResourceState(ability);
-            if (state != null) {
-                ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), resource.get().maxValue());
-            }
+            state.store(restoredValue, level, keptResource.get());
+            state.restartHold(keptResource.get());
+            ResourceAttributeModifiers.refresh(player, ability, state, restoredValue, keptResource.get().maxValue());
+            notifyChanged(player, ability, level, 0, restoredValue);
         }
     }
 
@@ -172,13 +223,17 @@ public final class AbilityResources {
     }
 
     private static void clearAllMatching(ServerPlayer player, AbilityData abilityData,
-                                         Predicate<AbilityResourceState> shouldClear) {
+                                         Predicate<AbilityResourcePersistence> shouldClear) {
         for (Ability ability : heldAbilities(abilityData)) {
             AbilityResourceState state = abilityData.getResourceState(ability);
-            if (state != null && shouldClear.test(state)) {
+            if (state != null && shouldClear.test(persistenceOf(ability, state))) {
                 clear(player, abilityData, ability);
             }
         }
+    }
+
+    private static AbilityResourcePersistence persistenceOf(Ability ability, AbilityResourceState state) {
+        return AbilityConfigs.resourcePersistence(ability, state.getLevel());
     }
 
     private static void clear(ServerPlayer player, AbilityData abilityData, Ability ability) {
@@ -233,12 +288,20 @@ public final class AbilityResources {
     }
 
     static int activeLevel(Player player, Ability ability) {
-        return holderLevel(getData(player), ability);
+        AbilityData abilityData = getData(player);
+        return isSwitchedOffPassive(abilityData, ability) ? 0 : abilityData.getEffectiveLevel(ability);
     }
 
     private static int holderLevel(AbilityData abilityData, Ability ability) {
-        return ability instanceof PassiveAbility passive && abilityData.isPassiveDisabled(passive) ? 0
-                : abilityData.getEffectiveLevel(ability);
+        int level = abilityData.getEffectiveLevel(ability);
+        if (level == 0 || !isSwitchedOffPassive(abilityData, ability)) {
+            return level;
+        }
+        return AbilityConfigs.resourcePersistence(ability, level).survivesLogout() ? level : 0;
+    }
+
+    private static boolean isSwitchedOffPassive(AbilityData abilityData, Ability ability) {
+        return ability instanceof PassiveAbility passive && abilityData.isPassiveDisabled(passive);
     }
 
     private static Optional<AbilityResource> configuredResource(Ability ability, int level) {

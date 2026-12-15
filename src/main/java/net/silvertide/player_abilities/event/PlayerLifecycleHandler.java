@@ -53,7 +53,7 @@ public final class PlayerLifecycleHandler {
             }
             if (event.getEntity() instanceof ServerPlayer replacementPlayer) {
                 UseMovementModifiers.remove(replacementPlayer);
-                AbilityResources.clearAllNotCopiedToReplacementPlayer(originalPlayer, replacementPlayer);
+                AbilityResources.clearAllLostWhenPlayerIsReplaced(originalPlayer, replacementPlayer, event.isWasDeath());
             }
         }
         AbilityTickJobs.cancelPlayerJobs(event.getEntity().getUUID());

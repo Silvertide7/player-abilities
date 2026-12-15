@@ -25,6 +25,7 @@ import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.AbilityResource;
+import net.silvertide.player_abilities.api.AbilityResourcePersistence;
 import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.AttributeGrant;
 import net.silvertide.player_abilities.api.EffectGrant;
@@ -483,6 +484,10 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         return config != null && config.effectGrants().isPresent()
                 ? config.effectGrants().get().stream().map(grantConfig -> grantConfig.resolve(level)).toList()
                 : ability.getEffectGrants(level);
+    }
+
+    public static AbilityResourcePersistence resourcePersistence(Ability ability, int level) {
+        return resource(ability, level).map(AbilityResource::persistence).orElse(AbilityResourcePersistence.NONE);
     }
 
     public static Optional<AbilityResource> resource(Ability ability, int level) {

@@ -236,6 +236,7 @@ public final class AbilityAPI {
             NeoForge.EVENT_BUS.post(new AbilityPerformedEvent(player, ability, level));
             return true;
         }
+        AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> AbilityResources.showOnHud(player, cost.holder()));
         int useTicks = AbilityConfigs.useTicks(ability, level);
         ability.onUseStart(player, level);
         abilityData.startUse(ability, level, useTicks, player.position(), player.hurtTime);
@@ -720,8 +721,8 @@ public final class AbilityAPI {
                 activatePassive(player, passive, level);
             } else {
                 deactivatePassive(player, passive, level);
-                AbilityResources.clear(player, passive);
             }
+            AbilityResources.clearOrRefreshAfterPassiveSwitched(player, passive);
             AbilityResources.refreshGrantsReadingOtherResources(player, passive);
         }
         AbilitySync.syncAbilities(player);
@@ -964,6 +965,10 @@ public final class AbilityAPI {
         return AbilityResources.addValue(player, ability, amount);
     }
 
+    public static boolean setResourceBarSegments(ServerPlayer player, Ability ability, List<ResourceBarSegment> segments) {
+        return AbilityResources.setBarSegments(player, ability, segments);
+    }
+
     public static void showResourceOnHud(ServerPlayer player, Ability ability) {
         AbilityResources.showOnHud(player, ability);
     }
@@ -988,9 +993,13 @@ public final class AbilityAPI {
     }
 
     private static void payDeclaredResourceCost(ServerPlayer player, GatedAbility ability, int level) {
-        if (!player.isCreative()) {
-            AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> AbilityResources.payCost(player, cost));
-        }
+        AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> {
+            if (player.isCreative()) {
+                AbilityResources.showOnHud(player, cost.holder());
+            } else {
+                AbilityResources.payCost(player, cost);
+            }
+        });
     }
 
     private static int applyCooldownAttribute(ServerPlayer player, int baseTicks) {
