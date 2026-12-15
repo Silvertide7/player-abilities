@@ -30,7 +30,7 @@ import java.util.Optional;
 public final class SelectionVisuals {
     private static final float RING_LIFT_ABOVE_GROUND = 0.02f;
     private static final float ENTITY_RING_MARGIN_AROUND_HITBOX = 0.25f;
-    private static final int DISC_ALPHA = 0x38;
+    private static final float WALL_BASE_ALPHA_PER_FILL_ALPHA = 64f / 56f;
     private static final double BLOCK_OUTLINE_INFLATION = 0.003;
     private static final AABB FULL_BLOCK = new AABB(0, 0, 0, 1, 1, 1);
 
@@ -79,7 +79,7 @@ public final class SelectionVisuals {
                         event.getPartialTick());
             } else if (selection instanceof Selection.OfGround ofGround) {
                 drawGroundCircle(poseStack, bufferSource, ofGround.position().subtract(cameraPosition),
-                        ofGround.radiusBlocks(), ofGround.colorRgb());
+                        ofGround.radiusBlocks(), ofGround.colorRgb(), ofGround.opacity());
             }
         }
         bufferSource.endBatch(AuraRingRenderType.TRANSLUCENT_QUADS_WITHOUT_DEPTH_WRITE);
@@ -101,7 +101,7 @@ public final class SelectionVisuals {
         float partialTick = deltaTracker.getGameTimeDeltaPartialTick(!level.tickRateManager().isEntityFrozen(entity));
         drawGroundCircle(poseStack, bufferSource, entity.getPosition(partialTick).subtract(cameraPosition),
                 ofEntity.circleRadiusBlocks().orElse(entity.getBbWidth() / 2 + ENTITY_RING_MARGIN_AROUND_HITBOX),
-                ofEntity.colorRgb());
+                ofEntity.colorRgb(), ofEntity.opacity());
     }
 
     private static void drawBlockOutline(PoseStack poseStack, MultiBufferSource bufferSource, ClientLevel level,
@@ -115,17 +115,19 @@ public final class SelectionVisuals {
         LevelRenderer.renderLineBox(poseStack,
                 bufferSource.getBuffer(SelectionOutlineRenderType.LINES_DRAWN_TO_THE_BOUND_RENDER_TARGET),
                 outlineFromCamera, FastColor.ARGB32.red(colorRgb) / 255f, FastColor.ARGB32.green(colorRgb) / 255f,
-                FastColor.ARGB32.blue(colorRgb) / 255f, 1f);
+                FastColor.ARGB32.blue(colorRgb) / 255f, ofBlock.opacity());
     }
 
     private static void drawGroundCircle(PoseStack poseStack, MultiBufferSource bufferSource, Vec3 centerFromCamera,
-                                         float radius, int colorRgb) {
+                                         float radius, int colorRgb, float opacity) {
         poseStack.pushPose();
         poseStack.translate(centerFromCamera.x, centerFromCamera.y + RING_LIFT_ABOVE_GROUND, centerFromCamera.z);
         Matrix4f pose = poseStack.last().pose();
         VertexConsumer vertexConsumer = bufferSource.getBuffer(AuraRingRenderType.TRANSLUCENT_QUADS_WITHOUT_DEPTH_WRITE);
-        AuraVisuals.drawRing(pose, vertexConsumer, radius, colorRgb);
-        int discColor = FastColor.ARGB32.color(DISC_ALPHA, colorRgb);
+        int fillAlpha = Math.round(opacity * 255);
+        int wallBaseAlpha = Math.min(255, Math.round(fillAlpha * WALL_BASE_ALPHA_PER_FILL_ALPHA));
+        AuraVisuals.drawRing(pose, vertexConsumer, radius, colorRgb, wallBaseAlpha);
+        int discColor = FastColor.ARGB32.color(fillAlpha, colorRgb);
         int segmentCount = AuraVisuals.ringSegmentCount(radius);
         for (int segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++) {
             float startAngle = Mth.TWO_PI * segmentIndex / segmentCount;

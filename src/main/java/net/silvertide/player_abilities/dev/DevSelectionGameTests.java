@@ -127,12 +127,13 @@ public final class DevSelectionGameTests {
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
     public static void everySelectionKindSurvivesTheNetworkCodec(GameTestHelper helper) {
         List<Selection> selections = List.of(
-                new Selection.OfEntity(7, Optional.empty(), DevSelections.ENTITY_COLOR_RGB),
+                new Selection.OfEntity(7, Optional.empty(), DevSelections.ENTITY_COLOR_RGB,
+                        SelectionAPI.DEFAULT_CIRCLE_OPACITY),
                 new Selection.OfEntity(8, Optional.of(DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS),
-                        DevSelections.ENTITY_COLOR_RGB),
-                new Selection.OfBlock(new BlockPos(1, -2, 3), DevSelections.BLOCK_COLOR_RGB),
+                        DevSelections.ENTITY_COLOR_RGB, 0.5f),
+                new Selection.OfBlock(new BlockPos(1, -2, 3), DevSelections.BLOCK_COLOR_RGB, 0.75f),
                 new Selection.OfGround(new Vec3(1.5, -2.25, 3.125), DevSelections.GROUND_RADIUS_BLOCKS,
-                        DevSelections.GROUND_COLOR_RGB));
+                        DevSelections.GROUND_COLOR_RGB, DevSelections.SOLID_GROUND_CIRCLE_OPACITY));
         FriendlyByteBuf buffer = new FriendlyByteBuf(Unpooled.buffer());
         SyncSelectionsPayload.STREAM_CODEC.encode(buffer, new SyncSelectionsPayload(selections));
         helper.assertTrue(SyncSelectionsPayload.STREAM_CODEC.decode(buffer).selections().equals(selections),
@@ -144,9 +145,10 @@ public final class DevSelectionGameTests {
     public static void entityCircleRadiusIsStoredAndReplacedByReselecting(GameTestHelper helper) {
         ServerPlayer player = spawnPlayerAboveFloorPositionLookingDown(helper);
         Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, ABOVE_FLOOR_POSITION);
-        Selection fittedToHitbox = new Selection.OfEntity(pig.getId(), Optional.empty(), DevSelections.ENTITY_COLOR_RGB);
+        Selection fittedToHitbox = new Selection.OfEntity(pig.getId(), Optional.empty(), DevSelections.ENTITY_COLOR_RGB,
+                SelectionAPI.DEFAULT_CIRCLE_OPACITY);
         Selection wide = new Selection.OfEntity(pig.getId(), Optional.of(DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS),
-                DevSelections.ENTITY_COLOR_RGB);
+                DevSelections.ENTITY_COLOR_RGB, SelectionAPI.DEFAULT_CIRCLE_OPACITY);
         SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig, DevSelections.ENTITY_COLOR_RGB,
                 SelectionAPI.INFINITE_DURATION);
         helper.assertTrue(fittedToHitbox.equals(player.getData(AbilityAttachments.SELECTION_DATA)
@@ -158,6 +160,45 @@ public final class DevSelectionGameTests {
                 "reselecting with a circle radius did not replace the selection");
         helper.assertTrue(player.getData(AbilityAttachments.SELECTION_DATA).putAndCheckSelectionChanged(
                 DevSelections.ENTITY_KEY, fittedToHitbox, Long.MAX_VALUE), "a changed circle radius was not seen as a change");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void opacityIsStoredAndOnlyZeroToOneIsAccepted(GameTestHelper helper) {
+        ServerPlayer player = spawnPlayerAboveFloorPositionLookingDown(helper);
+        BlockPos floor = helper.absolutePos(FLOOR_POSITION);
+        Vec3 ground = Vec3.atBottomCenterOf(floor.above());
+        SelectionAPI.selectBlock(player, DevSelections.BLOCK_KEY, floor, DevSelections.BLOCK_COLOR_RGB,
+                SelectionAPI.INFINITE_DURATION);
+        helper.assertTrue(new Selection.OfBlock(floor, DevSelections.BLOCK_COLOR_RGB,
+                        SelectionAPI.DEFAULT_BLOCK_OUTLINE_OPACITY)
+                        .equals(player.getData(AbilityAttachments.SELECTION_DATA).get(DevSelections.BLOCK_KEY)),
+                "block selected without an opacity did not get the default outline opacity");
+        helper.assertTrue(SelectionAPI.selectGround(player, DevSelections.GROUND_KEY, ground,
+                DevSelections.GROUND_RADIUS_BLOCKS, DevSelections.GROUND_COLOR_RGB,
+                DevSelections.SOLID_GROUND_CIRCLE_OPACITY, SelectionAPI.INFINITE_DURATION), "ground was not selected");
+        Selection solidGround = new Selection.OfGround(ground, DevSelections.GROUND_RADIUS_BLOCKS,
+                DevSelections.GROUND_COLOR_RGB, DevSelections.SOLID_GROUND_CIRCLE_OPACITY);
+        helper.assertTrue(solidGround.equals(player.getData(AbilityAttachments.SELECTION_DATA)
+                .get(DevSelections.GROUND_KEY)), "the given opacity was not stored");
+        helper.assertTrue(player.getData(AbilityAttachments.SELECTION_DATA).putAndCheckSelectionChanged(
+                        DevSelections.GROUND_KEY, new Selection.OfGround(ground, DevSelections.GROUND_RADIUS_BLOCKS,
+                                DevSelections.GROUND_COLOR_RGB, SelectionAPI.DEFAULT_CIRCLE_OPACITY), Long.MAX_VALUE),
+                "a changed opacity was not seen as a change");
+        helper.assertTrue(!SelectionAPI.selectBlock(player, DevSelections.BLOCK_KEY, floor, DevSelections.BLOCK_COLOR_RGB,
+                -0.1f, SelectionAPI.INFINITE_DURATION), "a negative opacity was accepted");
+        helper.assertTrue(!SelectionAPI.selectGround(player, DevSelections.GROUND_KEY, ground,
+                DevSelections.GROUND_RADIUS_BLOCKS, DevSelections.GROUND_COLOR_RGB, 1.1f, SelectionAPI.INFINITE_DURATION),
+                "an opacity above 1 was accepted");
+        Pig pig = helper.spawnWithNoFreeWill(EntityType.PIG, ABOVE_FLOOR_POSITION);
+        helper.assertTrue(!SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig, DevSelections.ENTITY_COLOR_RGB,
+                Float.NaN, SelectionAPI.INFINITE_DURATION), "a NaN opacity was accepted");
+        helper.assertTrue(!SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig,
+                        DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS, DevSelections.ENTITY_COLOR_RGB, 2f,
+                        SelectionAPI.INFINITE_DURATION), "an opacity above 1 was accepted with a circle radius");
+        helper.assertTrue(SelectionAPI.selectEntity(player, DevSelections.ENTITY_KEY, pig,
+                        DevSelections.WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS, DevSelections.ENTITY_COLOR_RGB, 0f,
+                        SelectionAPI.INFINITE_DURATION), "an opacity of 0 was refused");
         helper.succeed();
     }
 

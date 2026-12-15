@@ -26,6 +26,8 @@ import java.util.function.Predicate;
 
 public final class SelectionAPI {
     public static final int INFINITE_DURATION = -1;
+    public static final float DEFAULT_CIRCLE_OPACITY = 0.22f;
+    public static final float DEFAULT_BLOCK_OUTLINE_OPACITY = 1f;
 
     private static final double DISTANCE_STEPPED_OUT_FROM_A_HIT_WALL_BLOCKS = 0.05;
     private static final double DEEPEST_DROP_FROM_A_HIT_WALL_TO_GROUND_BLOCKS = 8;
@@ -74,34 +76,60 @@ public final class SelectionAPI {
 
     public static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target, int colorRgb,
                                        int durationTicks) {
-        return selectEntity(player, key, target, Optional.empty(), colorRgb, durationTicks);
+        return selectEntity(player, key, target, colorRgb, DEFAULT_CIRCLE_OPACITY, durationTicks);
+    }
+
+    public static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target, int colorRgb,
+                                       float circleOpacity, int durationTicks) {
+        return selectEntity(player, key, target, Optional.empty(), colorRgb, circleOpacity, durationTicks);
     }
 
     public static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target, float circleRadiusBlocks,
                                        int colorRgb, int durationTicks) {
-        return isUsableRadius(circleRadiusBlocks)
-                && selectEntity(player, key, target, Optional.of(circleRadiusBlocks), colorRgb, durationTicks);
+        return selectEntity(player, key, target, circleRadiusBlocks, colorRgb, DEFAULT_CIRCLE_OPACITY, durationTicks);
+    }
+
+    public static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target, float circleRadiusBlocks,
+                                       int colorRgb, float circleOpacity, int durationTicks) {
+        return isUsableRadius(circleRadiusBlocks) && selectEntity(player, key, target, Optional.of(circleRadiusBlocks),
+                colorRgb, circleOpacity, durationTicks);
     }
 
     private static boolean selectEntity(ServerPlayer player, ResourceLocation key, Entity target,
-                                        Optional<Float> circleRadiusBlocks, int colorRgb, int durationTicks) {
-        return isSelectableEntity(player, target) && select(player, key,
-                new Selection.OfEntity(target.getId(), circleRadiusBlocks, colorRgb), durationTicks);
+                                        Optional<Float> circleRadiusBlocks, int colorRgb, float circleOpacity,
+                                        int durationTicks) {
+        return isSelectableEntity(player, target) && isUsableOpacity(circleOpacity) && select(player, key,
+                new Selection.OfEntity(target.getId(), circleRadiusBlocks, colorRgb, circleOpacity), durationTicks);
     }
 
     private static boolean isUsableRadius(float radiusBlocks) {
         return Float.isFinite(radiusBlocks) && radiusBlocks > 0;
     }
 
+    private static boolean isUsableOpacity(float opacity) {
+        return opacity >= 0 && opacity <= 1;
+    }
+
     public static boolean selectBlock(ServerPlayer player, ResourceLocation key, BlockPos blockPos, int colorRgb,
                                       int durationTicks) {
-        return select(player, key, new Selection.OfBlock(blockPos.immutable(), colorRgb), durationTicks);
+        return selectBlock(player, key, blockPos, colorRgb, DEFAULT_BLOCK_OUTLINE_OPACITY, durationTicks);
+    }
+
+    public static boolean selectBlock(ServerPlayer player, ResourceLocation key, BlockPos blockPos, int colorRgb,
+                                      float outlineOpacity, int durationTicks) {
+        return isUsableOpacity(outlineOpacity) && select(player, key,
+                new Selection.OfBlock(blockPos.immutable(), colorRgb, outlineOpacity), durationTicks);
     }
 
     public static boolean selectGround(ServerPlayer player, ResourceLocation key, Vec3 groundPosition, float radiusBlocks,
                                        int colorRgb, int durationTicks) {
-        return isUsableRadius(radiusBlocks)
-                && select(player, key, new Selection.OfGround(groundPosition, radiusBlocks, colorRgb), durationTicks);
+        return selectGround(player, key, groundPosition, radiusBlocks, colorRgb, DEFAULT_CIRCLE_OPACITY, durationTicks);
+    }
+
+    public static boolean selectGround(ServerPlayer player, ResourceLocation key, Vec3 groundPosition, float radiusBlocks,
+                                       int colorRgb, float circleOpacity, int durationTicks) {
+        return isUsableRadius(radiusBlocks) && isUsableOpacity(circleOpacity) && select(player, key,
+                new Selection.OfGround(groundPosition, radiusBlocks, colorRgb, circleOpacity), durationTicks);
     }
 
     public static Optional<Entity> getSelectedEntity(ServerPlayer player, ResourceLocation key) {

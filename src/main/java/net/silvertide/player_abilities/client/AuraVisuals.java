@@ -71,7 +71,7 @@ public final class AuraVisuals {
                         || aura.getRingVisibility() == AuraVisibility.OWNER_ONLY && owner == minecraft.player;
                 if (isRingShownToViewer && ringCenter.length() <= radius + MAX_RING_RENDER_DISTANCE_BEYOND_RADIUS) {
                     drawRing(poseStack.last().pose(), bufferSource.getBuffer(AuraRingRenderType.TRANSLUCENT_QUADS_WITHOUT_DEPTH_WRITE), radius,
-                            aura.getColorRgb());
+                            aura.getColorRgb(), RING_ALPHA_AT_BOTTOM);
                 }
             }
             poseStack.popPose();
@@ -83,8 +83,8 @@ public final class AuraVisuals {
         return Mth.clamp(Mth.ceil(radius * RING_SEGMENTS_PER_BLOCK_OF_RADIUS), FEWEST_RING_SEGMENTS, MOST_RING_SEGMENTS);
     }
 
-    static void drawRing(Matrix4f pose, VertexConsumer vertexConsumer, float radius, int colorRgb) {
-        int bottomColor = FastColor.ARGB32.color(RING_ALPHA_AT_BOTTOM, colorRgb);
+    static void drawRing(Matrix4f pose, VertexConsumer vertexConsumer, float radius, int colorRgb, int alphaAtBottom) {
+        int bottomColor = FastColor.ARGB32.color(alphaAtBottom, colorRgb);
         int topColor = FastColor.ARGB32.color(RING_ALPHA_AT_TOP, colorRgb);
         int segmentCount = ringSegmentCount(radius);
         for (int segmentIndex = 0; segmentIndex < segmentCount; segmentIndex++) {

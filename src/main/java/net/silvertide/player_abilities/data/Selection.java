@@ -27,11 +27,12 @@ public sealed interface Selection {
         GROUND
     }
 
-    record OfEntity(int entityId, Optional<Float> circleRadiusBlocks, int colorRgb) implements Selection {
+    record OfEntity(int entityId, Optional<Float> circleRadiusBlocks, int colorRgb, float opacity) implements Selection {
         private static final StreamCodec<FriendlyByteBuf, OfEntity> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.VAR_INT, OfEntity::entityId,
                 ByteBufCodecs.optional(ByteBufCodecs.FLOAT), OfEntity::circleRadiusBlocks,
                 ByteBufCodecs.INT, OfEntity::colorRgb,
+                ByteBufCodecs.FLOAT, OfEntity::opacity,
                 OfEntity::new);
 
         @Override
@@ -40,10 +41,11 @@ public sealed interface Selection {
         }
     }
 
-    record OfBlock(BlockPos blockPos, int colorRgb) implements Selection {
+    record OfBlock(BlockPos blockPos, int colorRgb, float opacity) implements Selection {
         private static final StreamCodec<FriendlyByteBuf, OfBlock> STREAM_CODEC = StreamCodec.composite(
                 BlockPos.STREAM_CODEC, OfBlock::blockPos,
                 ByteBufCodecs.INT, OfBlock::colorRgb,
+                ByteBufCodecs.FLOAT, OfBlock::opacity,
                 OfBlock::new);
 
         @Override
@@ -52,14 +54,16 @@ public sealed interface Selection {
         }
     }
 
-    record OfGround(Vec3 position, float radiusBlocks, int colorRgb) implements Selection {
+    record OfGround(Vec3 position, float radiusBlocks, int colorRgb, float opacity) implements Selection {
         private static final StreamCodec<FriendlyByteBuf, OfGround> STREAM_CODEC = StreamCodec.composite(
                 ByteBufCodecs.DOUBLE, ofGround -> ofGround.position().x,
                 ByteBufCodecs.DOUBLE, ofGround -> ofGround.position().y,
                 ByteBufCodecs.DOUBLE, ofGround -> ofGround.position().z,
                 ByteBufCodecs.FLOAT, OfGround::radiusBlocks,
                 ByteBufCodecs.INT, OfGround::colorRgb,
-                (x, y, z, radiusBlocks, colorRgb) -> new OfGround(new Vec3(x, y, z), radiusBlocks, colorRgb));
+                ByteBufCodecs.FLOAT, OfGround::opacity,
+                (x, y, z, radiusBlocks, colorRgb, opacity) -> new OfGround(new Vec3(x, y, z), radiusBlocks, colorRgb,
+                        opacity));
 
         @Override
         public Kind kind() {

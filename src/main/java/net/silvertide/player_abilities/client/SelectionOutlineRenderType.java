@@ -19,7 +19,7 @@ public final class SelectionOutlineRenderType extends RenderType {
                     .setLineState(new LineStateShard(OptionalDouble.empty()))
                     .setLayeringState(VIEW_OFFSET_Z_LAYERING)
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
-                    .setWriteMaskState(COLOR_DEPTH_WRITE)
+                    .setWriteMaskState(COLOR_WRITE)
                     .setCullState(NO_CULL)
                     .createCompositeState(false));
 

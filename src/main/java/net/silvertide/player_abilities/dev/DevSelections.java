@@ -21,6 +21,7 @@ public final class DevSelections {
     static final int GROUND_COLOR_RGB = 0x40C0FF;
     static final float GROUND_RADIUS_BLOCKS = 1.5f;
     static final float WIDE_ENTITY_CIRCLE_RADIUS_BLOCKS = 3f;
+    static final float SOLID_GROUND_CIRCLE_OPACITY = 0.6f;
     private static final double RANGE_BLOCKS = 24;
     private static final int GROUND_DURATION_TICKS = 200;
 
@@ -34,6 +35,10 @@ public final class DevSelections {
         } else {
             SelectionAPI.selectEntity(player, ENTITY_KEY, target, ENTITY_COLOR_RGB, SelectionAPI.INFINITE_DURATION);
         }
+    }
+
+    private static float groundCircleOpacity(ServerPlayer player) {
+        return player.isShiftKeyDown() ? SOLID_GROUND_CIRCLE_OPACITY : SelectionAPI.DEFAULT_CIRCLE_OPACITY;
     }
 
     @SubscribeEvent
@@ -54,7 +59,7 @@ public final class DevSelections {
         } else if (usedItem.is(Items.FEATHER)) {
             SelectionAPI.findGround(player, RANGE_BLOCKS).ifPresentOrElse(
                     groundPosition -> SelectionAPI.selectGround(player, GROUND_KEY, groundPosition,
-                            GROUND_RADIUS_BLOCKS, GROUND_COLOR_RGB, GROUND_DURATION_TICKS),
+                            GROUND_RADIUS_BLOCKS, GROUND_COLOR_RGB, groundCircleOpacity(player), GROUND_DURATION_TICKS),
                     () -> SelectionAPI.clear(player, GROUND_KEY));
         }
     }
