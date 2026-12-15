@@ -177,9 +177,9 @@ public final class PlayerLifecycleHandler {
                 .map(PassiveAbility.class::cast)
                 .collect(Collectors.toSet());
         for (PassiveAbility passive : grantedPassives) {
-            int rawLevel = abilityData.getEffectiveLevelIgnoringDisabled(passive);
+            int effectiveLevel = abilityData.getEffectiveLevelIgnoringDisabled(passive);
             if (AbilityConfigs.isEnabled(passive) && AbilityAPI.isPassiveEnabled(player, passive)) {
-                AbilityAPI.activatePassive(player, passive, rawLevel);
+                AbilityAPI.activatePassive(player, passive, effectiveLevel);
             } else {
                 AbilityAPI.removeAttributeGrants(player, passive);
             }

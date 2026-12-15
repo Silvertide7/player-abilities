@@ -213,11 +213,14 @@ public class AbilityData {
         if (!AbilityConfigs.isEnabled(ability)) {
             return 0;
         }
-        int rawLevel = getEffectiveLevelIgnoringDisabled(ability);
-        return rawLevel == 0 ? 0 : Math.min(rawLevel, AbilityConfigs.maxLevel(ability));
+        return getEffectiveLevelIgnoringDisabled(ability);
     }
 
     public int getEffectiveLevelIgnoringDisabled(Ability ability) {
+        return Math.min(getHighestGrantedLevel(ability), AbilityConfigs.maxLevel(ability));
+    }
+
+    public int getHighestGrantedLevel(Ability ability) {
         int effectiveLevel = 0;
         for (Map<Ability, Integer> abilityLevels : grants.values()) {
             Integer level = abilityLevels.get(ability);
@@ -563,13 +566,13 @@ public class AbilityData {
                 entry.setValue(ticked);
                 continue;
             }
-            if (!ticked.hasChargeAvailable()) {
+            Cooldown recharged = ticked.withOneChargeRestoredAndTimerRestarted();
+            if (!ticked.hasChargeAvailable() && recharged.hasChargeAvailable()) {
                 if (becameUsable == null) {
                     becameUsable = new ArrayList<>();
                 }
                 becameUsable.add(entry.getKey());
             }
-            Cooldown recharged = ticked.withOneChargeRestoredAndTimerRestarted();
             if (recharged.isFull()) {
                 entries.remove();
                 resolvedMaxCharges.put(entry.getKey(), recharged.maxCharges());

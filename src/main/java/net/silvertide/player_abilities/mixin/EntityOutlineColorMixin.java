@@ -13,7 +13,10 @@ public abstract class EntityOutlineColorMixin {
     private void playerAbilities$useSelectionOrMarkColorWhenOutlineIsVisible(CallbackInfoReturnable<Integer> callbackInfo) {
         Entity self = (Entity) (Object) this;
         if (self.level().isClientSide) {
-            EntityOutlineColors.findSelectionOrMarkColorRgb(self).ifPresent(callbackInfo::setReturnValue);
+            int outlineColorRgb = EntityOutlineColors.findSelectionOrMarkColorRgb(self);
+            if (outlineColorRgb != EntityOutlineColors.NO_OUTLINE_COLOR) {
+                callbackInfo.setReturnValue(outlineColorRgb);
+            }
         }
     }
 }

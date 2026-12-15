@@ -36,7 +36,6 @@ import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.UseMovement;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.network.SyncAbilityConfigsPayload;
-import net.silvertide.player_abilities.resource.AbilityResources;
 
 import org.jetbrains.annotations.Nullable;
 
@@ -58,6 +57,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static volatile int generation;
     private static volatile Set<Ability> pendingNewlyDisabled = Set.of();
     private static volatile Set<Ability> pendingNewlyEnabled = Set.of();
+    private static volatile Map<Ability, Integer> pendingMaxLevelsBeforeReload = Map.of();
     @Nullable
     private static Set<Ability> lastServerDisabled;
 
@@ -115,7 +115,9 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         if (previouslyDisabled == null) {
             pendingNewlyDisabled = Set.of();
             pendingNewlyEnabled = Set.of();
+            pendingMaxLevelsBeforeReload = Map.of();
         } else {
+            pendingMaxLevelsBeforeReload = maxLevelsThatChange(parsed);
             pendingNewlyDisabled = nowDisabled.stream()
                     .filter(ability -> !previouslyDisabled.contains(ability)).collect(Collectors.toSet());
             pendingNewlyEnabled = previouslyDisabled.stream()
@@ -295,6 +297,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         lastServerDisabled = null;
         pendingNewlyDisabled = Set.of();
         pendingNewlyEnabled = Set.of();
+        pendingMaxLevelsBeforeReload = Map.of();
     }
 
     public static int generation() {
@@ -327,13 +330,12 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         Set<Ability> newlyDisabled = pendingNewlyDisabled;
         Set<Ability> newlyEnabled = pendingNewlyEnabled;
+        Map<Ability, Integer> maxLevelsBeforeReload = pendingMaxLevelsBeforeReload;
         pendingNewlyDisabled = Set.of();
         pendingNewlyEnabled = Set.of();
-        event.getRelevantPlayers().forEach(player -> {
-            AbilityAPI.applyEnabledTransitions(player, newlyDisabled, newlyEnabled);
-            AbilityResources.reclampAllToCurrentConfig(player);
-            AbilityAPI.refreshChargeLimits(player);
-        });
+        pendingMaxLevelsBeforeReload = Map.of();
+        event.getRelevantPlayers().forEach(player ->
+                AbilityAPI.applyReloadedConfig(player, newlyDisabled, newlyEnabled, maxLevelsBeforeReload));
     }
 
     private static SyncAbilityConfigsPayload buildSyncPayload() {
@@ -507,10 +509,25 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     }
 
     public static int maxLevel(Ability ability) {
-        AbilityConfig config = configs.get(ability);
+        return maxLevelIn(configs, ability);
+    }
+
+    private static int maxLevelIn(Map<Ability, AbilityConfig> configMap, Ability ability) {
+        AbilityConfig config = configMap.get(ability);
         return config != null && config.maxLevel().isPresent()
                 ? config.maxLevel().get()
                 : ability.getMaxLevel();
+    }
+
+    private static Map<Ability, Integer> maxLevelsThatChange(Map<Ability, AbilityConfig> reloadedConfigs) {
+        Map<Ability, Integer> maxLevelsBeforeReload = new HashMap<>();
+        for (Ability ability : AbilityRegistry.ABILITIES) {
+            int maxLevelBeforeReload = maxLevel(ability);
+            if (maxLevelBeforeReload != maxLevelIn(reloadedConfigs, ability)) {
+                maxLevelsBeforeReload.put(ability, maxLevelBeforeReload);
+            }
+        }
+        return Map.copyOf(maxLevelsBeforeReload);
     }
 
     public static ResourceLocation category(Ability ability) {

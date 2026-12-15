@@ -20,6 +20,7 @@ public final class DevMarks {
     static final Mark HUNTERS_MARK = new HuntersMark();
     static final Mark MARKED_FOR_DEATH = new MarkedForDeathMark();
     static final Mark EXPOSED = new ExposedMark();
+    static final Mark THROWING = new ThrowingMark();
     private static final int HUNTERS_MARK_DURATION_TICKS = 600;
     private static final int MARKED_FOR_DEATH_DURATION_TICKS = 120;
     private static final int EXPOSED_DURATION_TICKS = 100;
@@ -33,6 +34,7 @@ public final class DevMarks {
             helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "hunters_mark"), HUNTERS_MARK);
             helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "marked_for_death"), MARKED_FOR_DEATH);
             helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "exposed"), EXPOSED);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "throwing"), THROWING);
         });
     }
 

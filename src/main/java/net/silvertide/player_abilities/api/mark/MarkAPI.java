@@ -5,6 +5,7 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.neoforged.neoforge.common.NeoForge;
+import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.mark.event.MarkApplyEvent;
 import net.silvertide.player_abilities.api.mark.event.MarkEndedEvent;
@@ -13,6 +14,7 @@ import net.silvertide.player_abilities.data.ActiveMark;
 import net.silvertide.player_abilities.data.MarkData;
 import net.silvertide.player_abilities.network.MarkSync;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.HashMap;
 import java.util.LinkedHashSet;
@@ -94,13 +96,14 @@ public final class MarkAPI {
         return activeMark == null ? 0 : activeMark.getStacks();
     }
 
+    @ApiStatus.Internal
     public static void serverTick(LivingEntity target) {
         for (ActiveMark activeMark : activeMarks(target)) {
             if (!isCurrent(target, activeMark)) {
                 continue;
             }
             Mark mark = activeMark.getMark();
-            mark.onTick(target, activeMark);
+            runHook(mark, "onTick", () -> mark.onTick(target, activeMark));
             if (!isCurrent(target, activeMark) || !activeMark.tickDownAndCheckExpired()) {
                 continue;
             }
@@ -116,29 +119,33 @@ public final class MarkAPI {
         }
     }
 
+    @ApiStatus.Internal
     public static float modifyIncomingDamage(LivingEntity target, DamageSource damageSource, float amount) {
         float modifiedAmount = amount;
         for (ActiveMark activeMark : activeMarks(target)) {
             if (isCurrent(target, activeMark)) {
-                modifiedAmount = activeMark.getMark().modifyIncomingDamage(target, activeMark, damageSource, modifiedAmount);
+                modifiedAmount = modifyIncomingDamageGuarded(target, activeMark, damageSource, modifiedAmount);
             }
         }
         return modifiedAmount;
     }
 
+    @ApiStatus.Internal
     public static void notifyDamageTaken(LivingEntity target, DamageSource damageSource, float amount) {
         for (ActiveMark activeMark : activeMarks(target)) {
             if (isCurrent(target, activeMark)) {
-                activeMark.getMark().onDamageTaken(target, activeMark, damageSource, amount);
+                runHook(activeMark.getMark(), "onDamageTaken",
+                        () -> activeMark.getMark().onDamageTaken(target, activeMark, damageSource, amount));
             }
         }
     }
 
+    @ApiStatus.Internal
     public static void notifyDeathThenEndAll(LivingEntity target, DamageSource damageSource) {
         List<ActiveMark> marksAtDeath = activeMarks(target);
         for (ActiveMark activeMark : marksAtDeath) {
             if (isCurrent(target, activeMark)) {
-                activeMark.getMark().onDeath(target, activeMark, damageSource);
+                runHook(activeMark.getMark(), "onDeath", () -> activeMark.getMark().onDeath(target, activeMark, damageSource));
             }
         }
         for (ActiveMark activeMark : marksAtDeath) {
@@ -146,6 +153,7 @@ public final class MarkAPI {
         }
     }
 
+    @ApiStatus.Internal
     public static void discardAllWithoutEnding(LivingEntity target) {
         for (ActiveMark activeMark : activeMarks(target)) {
             stopTrackingLimitedTarget(activeMark, target);
@@ -153,24 +161,29 @@ public final class MarkAPI {
         target.removeData(AbilityAttachments.MARK_DATA);
     }
 
+    @ApiStatus.Internal
     public static void clearTargetLimitTracking() {
         LIMITED_TARGETS_OLDEST_FIRST_BY_APPLIER.clear();
     }
 
     private static boolean applyOrRefresh(LivingEntity target, Mark mark, @Nullable LivingEntity applier,
-                                          int durationTicks, int level, int stacksWhenNew, int stacksAddedWhenExisting) {
+                                          int requestedDurationTicks, int requestedLevel, int stacksWhenNew,
+                                          int stacksAddedWhenExisting) {
         if (mark.getId() == null) {
             throw new IllegalArgumentException("Cannot apply a mark that is not registered: " + mark);
         }
-        boolean hasValidDuration = durationTicks > 0 || durationTicks == INFINITE_DURATION;
-        if (target.level().isClientSide || !target.isAlive() || !target.isAddedToLevel() || !hasValidDuration) {
-            return false;
-        }
-        if (NeoForge.EVENT_BUS.post(new MarkApplyEvent(target, mark, applier)).isCanceled()) {
+        if (target.level().isClientSide || !target.isAlive() || !target.isAddedToLevel()
+                || !isValidDuration(requestedDurationTicks)) {
             return false;
         }
         UUID applierId = applier == null ? null : applier.getUUID();
-        int clampedLevel = Math.max(AbilityAPI.MIN_LEVEL, level);
+        MarkApplyEvent applyEvent = NeoForge.EVENT_BUS.post(new MarkApplyEvent(target, mark, applier,
+                findActive(target, mark, applierId) != null, requestedDurationTicks, requestedLevel));
+        int durationTicks = applyEvent.getDurationTicks();
+        if (applyEvent.isCanceled() || !isValidDuration(durationTicks)) {
+            return false;
+        }
+        int clampedLevel = Math.max(AbilityAPI.MIN_LEVEL, applyEvent.getLevel());
         if (findActive(target, mark, applierId) == null) {
             endOldestTargetsToMakeRoomForOneMore(mark, applierId);
             if (!target.isAlive() || !hasRoomForOneMoreTarget(mark, applierId)) {
@@ -193,7 +206,7 @@ public final class MarkAPI {
         markData.put(created);
         startTrackingLimitedTarget(created, target);
         MarkSync.markDirty(target);
-        mark.onApplied(target, created);
+        runHook(mark, "onApplied", () -> mark.onApplied(target, created));
         boolean reachedMaxByStacking = stacksAddedWhenExisting > 0 && created.getStacks() >= maxStacks;
         if (reachedMaxByStacking && mark.isConsumedAtMaxStacks()) {
             end(target, created, MarkEndReason.CONSUMED);
@@ -211,7 +224,7 @@ public final class MarkAPI {
         if (newStacks != previousStacks) {
             activeMark.setStacks(newStacks);
             MarkSync.markDirty(target);
-            mark.onStacksChanged(target, activeMark, previousStacks);
+            runHook(mark, "onStacksChanged", () -> mark.onStacksChanged(target, activeMark, previousStacks));
         }
         if (!isCurrent(target, activeMark)) {
             return;
@@ -238,7 +251,7 @@ public final class MarkAPI {
         }
         stopTrackingLimitedTarget(activeMark, target);
         MarkSync.markDirty(target);
-        activeMark.getMark().onEnded(target, activeMark, reason);
+        runHook(activeMark.getMark(), "onEnded", () -> activeMark.getMark().onEnded(target, activeMark, reason));
         NeoForge.EVENT_BUS.post(new MarkEndedEvent(target, activeMark, reason));
         return true;
     }
@@ -267,6 +280,10 @@ public final class MarkAPI {
         return entity.getExistingData(AbilityAttachments.MARK_DATA)
                 .map(markData -> markData.get(mark, applierId))
                 .orElse(null);
+    }
+
+    private static boolean isValidDuration(int durationTicks) {
+        return durationTicks > 0 || durationTicks == INFINITE_DURATION;
     }
 
     private static boolean limitsTargetsFor(Mark mark, @Nullable UUID applierId) {
@@ -328,6 +345,25 @@ public final class MarkAPI {
         }
         if (targetsByMark.isEmpty()) {
             LIMITED_TARGETS_OLDEST_FIRST_BY_APPLIER.remove(activeMark.getApplierIdOrNull());
+        }
+    }
+
+    private static float modifyIncomingDamageGuarded(LivingEntity target, ActiveMark activeMark,
+                                                     DamageSource damageSource, float amount) {
+        try {
+            return activeMark.getMark().modifyIncomingDamage(target, activeMark, damageSource, amount);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Mark {} threw in modifyIncomingDamage; leaving the damage unchanged",
+                    activeMark.getMark().getId(), exception);
+            return amount;
+        }
+    }
+
+    private static void runHook(Mark mark, String hookName, Runnable hook) {
+        try {
+            hook.run();
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Mark {} threw in {}; skipping it", mark.getId(), hookName, exception);
         }
     }
 }

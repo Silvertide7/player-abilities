@@ -16,6 +16,7 @@ import net.silvertide.player_abilities.data.ShieldData;
 import net.silvertide.player_abilities.network.ShieldSync;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -30,21 +31,24 @@ public final class ShieldAPI {
     private ShieldAPI() {
     }
 
-    public static boolean apply(LivingEntity target, Shield shield, @Nullable LivingEntity applier, float amount,
-                                int durationTicks, int level) {
+    public static boolean apply(LivingEntity target, Shield shield, @Nullable LivingEntity applier,
+                                float requestedAmount, int requestedDurationTicks, int requestedLevel) {
         if (shield.getId() == null) {
             throw new IllegalArgumentException("Cannot apply a shield that is not registered: " + shield);
         }
-        boolean hasValidDuration = durationTicks > 0 || durationTicks == INFINITE_DURATION;
-        if (target.level().isClientSide || !target.isAlive() || !target.isAddedToLevel() || !hasValidDuration
-                || !Float.isFinite(amount) || amount <= 0) {
+        if (target.level().isClientSide || !target.isAlive() || !target.isAddedToLevel()
+                || !isValidDuration(requestedDurationTicks) || !isValidAmount(requestedAmount)) {
             return false;
         }
-        if (NeoForge.EVENT_BUS.post(new ShieldApplyEvent(target, shield, applier, amount)).isCanceled()) {
+        ShieldApplyEvent applyEvent = NeoForge.EVENT_BUS.post(new ShieldApplyEvent(target, shield, applier,
+                findActive(target, shield, applier) != null, requestedAmount, requestedDurationTicks, requestedLevel));
+        float amount = applyEvent.getAmount();
+        int durationTicks = applyEvent.getDurationTicks();
+        if (applyEvent.isCanceled() || !isValidDuration(durationTicks) || !isValidAmount(amount)) {
             return false;
         }
         UUID applierId = applier == null ? null : applier.getUUID();
-        int clampedLevel = Math.max(AbilityAPI.MIN_LEVEL, level);
+        int clampedLevel = Math.max(AbilityAPI.MIN_LEVEL, applyEvent.getLevel());
         ShieldData shieldData = target.getData(AbilityAttachments.SHIELD_DATA);
         ActiveShield existing = shieldData.get(shield, applierId);
         if (existing != null) {
@@ -58,6 +62,14 @@ public final class ShieldAPI {
         ShieldSync.syncIfShownOnHud(target, shield);
         runHook(shield, "onApplied", () -> shield.onApplied(target, created));
         return true;
+    }
+
+    private static boolean isValidDuration(int durationTicks) {
+        return durationTicks > 0 || durationTicks == INFINITE_DURATION;
+    }
+
+    private static boolean isValidAmount(float amount) {
+        return Float.isFinite(amount) && amount > 0;
     }
 
     public static boolean remove(LivingEntity target, Shield shield, @Nullable Entity applier) {
@@ -92,6 +104,7 @@ public final class ShieldAPI {
         return totalAbsorb;
     }
 
+    @ApiStatus.Internal
     public static void serverTick(LivingEntity target) {
         for (ActiveShield activeShield : activeShields(target)) {
             if (isCurrent(target, activeShield) && activeShield.tickDownAndCheckExpired()) {
@@ -100,6 +113,7 @@ public final class ShieldAPI {
         }
     }
 
+    @ApiStatus.Internal
     public static float absorbDamage(LivingEntity target, DamageSource damageSource, float damage) {
         List<ActiveShield> shieldsInDrainOrder = activeShields(target).stream().sorted(ActiveShield.DRAIN_ORDER).toList();
         float remainingDamage = damage;
@@ -133,12 +147,14 @@ public final class ShieldAPI {
         return Math.max(0, remainingDamage);
     }
 
+    @ApiStatus.Internal
     public static void endAllOnDeath(LivingEntity target) {
         for (ActiveShield activeShield : activeShields(target)) {
             end(target, activeShield, ShieldEndReason.TARGET_DIED);
         }
     }
 
+    @ApiStatus.Internal
     public static void moveAllToReplacement(LivingEntity replacedEntity, LivingEntity replacement) {
         replacedEntity.getExistingData(AbilityAttachments.SHIELD_DATA).ifPresent(shieldData -> {
             replacement.setData(AbilityAttachments.SHIELD_DATA, shieldData);

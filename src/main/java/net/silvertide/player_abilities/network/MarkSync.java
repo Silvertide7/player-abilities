@@ -1,5 +1,6 @@
 package net.silvertide.player_abilities.network;
 
+import net.minecraft.core.SectionPos;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;
@@ -42,8 +43,11 @@ public final class MarkSync {
         TARGETS_WITH_UNSYNCED_CHANGES.clear();
         for (LivingEntity target : targets) {
             if (target.level() instanceof ServerLevel serverLevel) {
+                double trackingRangeBlocks = target.getType().clientTrackingRange() * SectionPos.SECTION_SIZE;
                 for (ServerPlayer viewer : serverLevel.getChunkSource().chunkMap.getPlayers(target.chunkPosition(), false)) {
-                    syncTo(target, viewer);
+                    if (isWithinHorizontalRange(viewer, target, trackingRangeBlocks)) {
+                        syncTo(target, viewer);
+                    }
                 }
             }
         }
@@ -60,6 +64,12 @@ public final class MarkSync {
                         activeMark.getTotalTicks(), activeMark.getRemainingTicks()))
                 .toList();
         PacketDistributor.sendToPlayer(viewer, new SyncMarksPayload(target.getId(), marksVisibleToViewer));
+    }
+
+    private static boolean isWithinHorizontalRange(ServerPlayer viewer, LivingEntity target, double rangeBlocks) {
+        double deltaX = viewer.getX() - target.getX();
+        double deltaZ = viewer.getZ() - target.getZ();
+        return deltaX * deltaX + deltaZ * deltaZ <= rangeBlocks * rangeBlocks;
     }
 
     private static boolean isSyncedTo(ActiveMark activeMark, ServerPlayer viewer) {

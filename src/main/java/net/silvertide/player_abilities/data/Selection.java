@@ -19,8 +19,6 @@ public sealed interface Selection {
 
     Kind kind();
 
-    int colorRgb();
-
     enum Kind {
         ENTITY,
         BLOCK,

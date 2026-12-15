@@ -94,6 +94,10 @@ public final class DevAbilities {
                     new UseRuleTestAbility(UseMovement.NORMAL, 3.0, false));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "grounded_focus"),
                     new UseRuleTestAbility(UseMovement.NORMAL, ActiveAbility.DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS, true));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "throwing_hooks"),
+                    new ThrowingHooksAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "recording_trigger"),
+                    new RecordingTriggerAbility());
             registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
             registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
             registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);

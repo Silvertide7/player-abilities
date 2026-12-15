@@ -32,7 +32,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID, value = Dist.CLIENT)
 public final class MarkVisuals {
@@ -55,15 +54,22 @@ public final class MarkVisuals {
     private MarkVisuals() {
     }
 
-    public static Optional<Integer> findVisibleOutlineColorRgb(Entity entity) {
+    public static int findVisibleOutlineColorRgb(Entity entity) {
         LocalPlayer viewer = Minecraft.getInstance().player;
-        if (viewer == null) {
-            return Optional.empty();
+        if (viewer == null || !entity.hasData(AbilityAttachments.MARK_DATA)) {
+            return EntityOutlineColors.NO_OUTLINE_COLOR;
         }
-        return syncedMarks(entity).stream()
-                .filter(activeMark -> isVisibleTo(activeMark.getMark().getOutlineVisibility(), activeMark, viewer))
-                .min(HIGHEST_PRIORITY_FIRST)
-                .map(activeMark -> activeMark.getMark().getColorRgb());
+        Mark highestPriorityVisibleMark = null;
+        for (ActiveMark activeMark : entity.getData(AbilityAttachments.MARK_DATA).readOnlyView()) {
+            Mark mark = activeMark.getMark();
+            boolean outranksShownMark = highestPriorityVisibleMark == null
+                    || mark.getPriority() > highestPriorityVisibleMark.getPriority();
+            if (outranksShownMark && isVisibleTo(mark.getOutlineVisibility(), activeMark, viewer)) {
+                highestPriorityVisibleMark = mark;
+            }
+        }
+        return highestPriorityVisibleMark == null ? EntityOutlineColors.NO_OUTLINE_COLOR
+                : highestPriorityVisibleMark.getColorRgb();
     }
 
     @SubscribeEvent
@@ -77,8 +83,9 @@ public final class MarkVisuals {
             if (!entity.hasData(AbilityAttachments.MARK_DATA)) {
                 continue;
             }
-            entity.getData(AbilityAttachments.MARK_DATA).tickClient();
-            for (ActiveMark activeMark : syncedMarks(entity)) {
+            MarkData markData = entity.getData(AbilityAttachments.MARK_DATA);
+            markData.tickClient();
+            for (ActiveMark activeMark : markData.readOnlyView()) {
                 boolean emitsParticleThisTick = level.random.nextInt(AVERAGE_TICKS_BETWEEN_PARTICLES) == 0;
                 if (emitsParticleThisTick
                         && isVisibleTo(activeMark.getMark().getParticleVisibility(), activeMark, minecraft.player)) {
@@ -99,11 +106,16 @@ public final class MarkVisuals {
         if (minecraft.player == null || isLocalPlayerInFirstPerson || !entity.hasData(AbilityAttachments.MARK_DATA)) {
             return;
         }
-        List<ActiveMark> stackRows = stackRowsHighestPriorityFirst(entity, minecraft.player);
+        if (minecraft.getEntityRenderDispatcher().distanceToSqr(entity) > MAX_STACK_PIP_RENDER_DISTANCE_SQUARED) {
+            return;
+        }
         boolean isHiddenFromViewer = entity.isInvisibleTo(minecraft.player)
-                && findVisibleOutlineColorRgb(entity).isEmpty();
-        if (stackRows.isEmpty() || isHiddenFromViewer
-                || minecraft.getEntityRenderDispatcher().distanceToSqr(entity) > MAX_STACK_PIP_RENDER_DISTANCE_SQUARED) {
+                && findVisibleOutlineColorRgb(entity) == EntityOutlineColors.NO_OUTLINE_COLOR;
+        if (isHiddenFromViewer) {
+            return;
+        }
+        List<ActiveMark> stackRows = stackRowsHighestPriorityFirst(entity, minecraft.player);
+        if (stackRows.isEmpty()) {
             return;
         }
         PoseStack poseStack = event.getPoseStack();
@@ -123,7 +135,7 @@ public final class MarkVisuals {
 
     private static List<ActiveMark> stackRowsHighestPriorityFirst(LivingEntity entity, LocalPlayer viewer) {
         Map<Mark, ActiveMark> shownInstanceByMark = new LinkedHashMap<>();
-        for (ActiveMark activeMark : syncedMarks(entity)) {
+        for (ActiveMark activeMark : entity.getData(AbilityAttachments.MARK_DATA).readOnlyView()) {
             if (activeMark.getMark().showsStacks()) {
                 shownInstanceByMark.merge(activeMark.getMark(), activeMark,
                         (shown, candidate) -> isPreferredStackRow(candidate, shown, viewer) ? candidate : shown);
@@ -174,9 +186,5 @@ public final class MarkVisuals {
     private static boolean isVisibleTo(MarkVisibility visibility, ActiveMark activeMark, LocalPlayer viewer) {
         return visibility == MarkVisibility.EVERYONE
                 || visibility == MarkVisibility.APPLIER_ONLY && activeMark.isAppliedBy(viewer);
-    }
-
-    private static List<ActiveMark> syncedMarks(Entity entity) {
-        return entity.getExistingData(AbilityAttachments.MARK_DATA).map(MarkData::snapshot).orElse(List.of());
     }
 }

@@ -17,6 +17,7 @@ import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.ActiveAura;
 import net.silvertide.player_abilities.data.AuraData;
 import net.silvertide.player_abilities.network.AuraSync;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
@@ -32,18 +33,20 @@ public final class AuraAPI {
     private AuraAPI() {
     }
 
-    public static boolean start(ServerPlayer owner, Aura aura, int durationTicks, int level) {
+    public static boolean start(ServerPlayer owner, Aura aura, int requestedDurationTicks, int requestedLevel) {
         if (aura.getId() == null) {
             throw new IllegalArgumentException("Cannot start an aura that is not registered: " + aura);
         }
-        boolean hasValidDuration = durationTicks > 0 || durationTicks == INFINITE_DURATION;
-        if (!hasValidDuration || !canHaveAuras(owner)) {
+        if (!isValidDuration(requestedDurationTicks) || !canHaveAuras(owner)) {
             return false;
         }
-        if (NeoForge.EVENT_BUS.post(new AuraStartEvent(owner, aura)).isCanceled() || !canHaveAuras(owner)) {
+        AuraStartEvent startEvent = NeoForge.EVENT_BUS.post(new AuraStartEvent(owner, aura, hasAura(owner, aura),
+                requestedDurationTicks, requestedLevel));
+        int durationTicks = startEvent.getDurationTicks();
+        if (startEvent.isCanceled() || !isValidDuration(durationTicks) || !canHaveAuras(owner)) {
             return false;
         }
-        int clampedLevel = Math.max(AbilityAPI.MIN_LEVEL, level);
+        int clampedLevel = Math.max(AbilityAPI.MIN_LEVEL, startEvent.getLevel());
         AuraData auraData = owner.getData(AbilityAttachments.AURA_DATA);
         ActiveAura existing = auraData.get(aura);
         if (existing != null) {
@@ -60,6 +63,10 @@ public final class AuraAPI {
         AuraSync.syncChangedAura(owner, aura);
         runHook(aura, "onStarted", () -> aura.onStarted(owner, created));
         return true;
+    }
+
+    private static boolean isValidDuration(int durationTicks) {
+        return durationTicks > 0 || durationTicks == INFINITE_DURATION;
     }
 
     public static boolean stop(ServerPlayer owner, Aura aura) {
@@ -79,6 +86,7 @@ public final class AuraAPI {
         return List.copyOf(activeAuras(owner));
     }
 
+    @ApiStatus.Internal
     public static void serverTick(ServerPlayer owner) {
         List<ActiveAura> aurasThisTick = activeAuras(owner);
         List<ActiveAura> aurasDueToPulse = null;
@@ -116,6 +124,7 @@ public final class AuraAPI {
         return owner.isAlive() && !owner.isRemoved() && !owner.hasDisconnected();
     }
 
+    @ApiStatus.Internal
     public static void endAll(ServerPlayer owner, AuraEndReason reason) {
         for (ActiveAura activeAura : activeAuras(owner)) {
             end(owner, activeAura, reason);

@@ -16,6 +16,7 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.attribute.AbilityAttributeModifiers;
 import net.silvertide.player_abilities.attribute.UseMovementModifiers;
 import net.silvertide.player_abilities.api.event.AbilityInterruptedEvent;
+import net.silvertide.player_abilities.api.event.AbilityLevelChangedEvent;
 import net.silvertide.player_abilities.api.event.AbilityGrantedEvent;
 import net.silvertide.player_abilities.api.event.AbilityPerformEvent;
 import net.silvertide.player_abilities.api.event.AbilityPerformedEvent;
@@ -29,6 +30,7 @@ import net.silvertide.player_abilities.data.RequirementProgress;
 import net.silvertide.player_abilities.network.AbilitySync;
 import net.silvertide.player_abilities.resource.AbilityResources;
 import org.jetbrains.annotations.Nullable;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.Collections;
 import java.util.HashSet;
@@ -76,6 +78,9 @@ public final class AbilityAPI {
         }
         int effectiveAfter = abilityData.getEffectiveLevel(ability);
         applyEffectiveLevelChange(player, abilityData, ability, effectiveBefore, effectiveAfter);
+        if (effectiveBefore != effectiveAfter) {
+            announceLevelChange(player, ability, effectiveBefore, effectiveAfter);
+        }
         if (effectiveBefore == 0 && effectiveAfter > 0) {
             NeoForge.EVENT_BUS.post(new AbilityGrantedEvent(player, ability, effectiveAfter, source));
         }
@@ -90,6 +95,9 @@ public final class AbilityAPI {
         }
         int effectiveAfter = abilityData.getEffectiveLevel(ability);
         applyEffectiveLevelChange(player, abilityData, ability, effectiveBefore, effectiveAfter);
+        if (effectiveBefore != effectiveAfter) {
+            announceLevelChange(player, ability, effectiveBefore, effectiveAfter);
+        }
         if (effectiveBefore > 0 && effectiveAfter == 0) {
             NeoForge.EVENT_BUS.post(new AbilityRevokedEvent(player, ability, effectiveBefore, source));
         }
@@ -215,7 +223,7 @@ public final class AbilityAPI {
             showMustBeOnGroundMessage(player, ability);
             return false;
         }
-        if (!ability.canUse(player, level)) {
+        if (!canUseGuarded(player, ability, level)) {
             showUseFailureMessage(player, ability, level);
             return false;
         }
@@ -226,7 +234,7 @@ public final class AbilityAPI {
             return false;
         }
         if (ability.getUseType() == AbilityUseType.INSTANT) {
-            ability.onUse(player, level);
+            runHook(ability, "onUse", () -> ability.onUse(player, level));
             applyDeclaredEffects(player, ability, level);
             payDeclaredResourceCost(player, ability, level);
             if (!abilityData.isOnCooldown(ability)) {
@@ -238,7 +246,7 @@ public final class AbilityAPI {
         }
         AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> AbilityResources.showOnHud(player, cost.holder()));
         int useTicks = AbilityConfigs.useTicks(ability, level);
-        ability.onUseStart(player, level);
+        runHook(ability, "onUseStart", () -> ability.onUseStart(player, level));
         abilityData.startUse(ability, level, useTicks, player.position(), player.hurtTime);
         UseMovementModifiers.apply(player, AbilityConfigs.useMovement(ability, level));
         AbilitySync.syncUseState(player, ability, level, useTicks);
@@ -248,6 +256,7 @@ public final class AbilityAPI {
         return true;
     }
 
+    @ApiStatus.Internal
     public static void serverTick(ServerPlayer player) {
         AbilityData abilityData = getData(player);
         if (abilityData.areChargeLimitsStale() || player.tickCount % CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS == 0) {
@@ -301,11 +310,8 @@ public final class AbilityAPI {
             return;
         }
         abilityData.incrementUseElapsed();
-        try {
-            ability.onUseTick(player, use.getLevel(), use.getElapsedTicks(), use.getTotalTicks());
-        } catch (RuntimeException exception) {
-            PlayerAbilities.LOGGER.error("Ability {} threw in onUseTick; skipping it", ability.getId(), exception);
-        }
+        runHook(ability, "onUseTick",
+                () -> ability.onUseTick(player, use.getLevel(), use.getElapsedTicks(), use.getTotalTicks()));
         if (isNoLongerInProgress(abilityData, use)) {
             return;
         }
@@ -351,10 +357,20 @@ public final class AbilityAPI {
     }
 
     private static void showUseFailureMessage(ServerPlayer player, ActiveAbility ability, int level) {
-        Component failureMessage = ability.getUseFailureMessage(player, level);
+        Component failureMessage = useFailureMessageOrNull(player, ability, level);
         player.displayClientMessage(failureMessage != null ? failureMessage
                 : Component.translatable("message.player_abilities.cannot_use",
                 Component.translatable(ability.getDescriptionId())), true);
+    }
+
+    private static Component useFailureMessageOrNull(ServerPlayer player, ActiveAbility ability, int level) {
+        try {
+            return ability.getUseFailureMessage(player, level);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in getUseFailureMessage; using the default message",
+                    ability.getId(), exception);
+            return null;
+        }
     }
 
     public static void finishUse(ServerPlayer player) {
@@ -378,9 +394,9 @@ public final class AbilityAPI {
         boolean cancelled = cancelRequested || unmetResourceCost.isPresent();
         abilityData.markUseCompleting();
         UseMovementModifiers.remove(player);
-        use.getAbility().onUseComplete(player, use.getLevel(), cancelled);
+        runHook(use.getAbility(), "onUseComplete", () -> use.getAbility().onUseComplete(player, use.getLevel(), cancelled));
         if (!cancelled) {
-            use.getAbility().onUseReleased(player, use.getLevel());
+            runHook(use.getAbility(), "onUseReleased", () -> use.getAbility().onUseReleased(player, use.getLevel()));
         }
         abilityData.clearUse();
         AbilitySync.syncUseState(player, null, 0, 0);
@@ -422,10 +438,12 @@ public final class AbilityAPI {
         return Component.translatable("message.player_abilities.need_damage", String.format(Locale.ROOT, "%.1f", damageMissing));
     }
 
+    @ApiStatus.Internal
     public static void recordKill(ServerPlayer player) {
         updateRequirementProgress(player, RequirementProgress::addKill);
     }
 
+    @ApiStatus.Internal
     public static void recordDamageTaken(ServerPlayer player, float amount) {
         updateRequirementProgress(player, progress -> progress.addDamageTaken(amount));
     }
@@ -483,7 +501,7 @@ public final class AbilityAPI {
                 runEffectEndHook(player, ability, existing.get().getLevel(), false);
             }
             abilityData.putEffect(ability, replacement);
-            ability.onEffectStart(player, level);
+            runHook(ability, "onEffectStart", () -> ability.onEffectStart(player, level));
         }
         AbilitySync.syncEffects(player);
     }
@@ -510,21 +528,31 @@ public final class AbilityAPI {
     }
 
     private static void runEffectEndHook(ServerPlayer player, Ability ability, int level, boolean expired) {
+        runHook(ability, "onEffectEnd", () -> ability.onEffectEnd(player, level, expired));
+    }
+
+    private static void runHook(Ability ability, String hookName, Runnable hook) {
         try {
-            ability.onEffectEnd(player, level, expired);
+            hook.run();
         } catch (RuntimeException exception) {
-            PlayerAbilities.LOGGER.error("Ability {} threw in onEffectEnd; skipping it", ability.getId(), exception);
+            PlayerAbilities.LOGGER.error("Ability {} threw in {}; skipping it", ability.getId(), hookName, exception);
         }
     }
 
+    private static boolean canUseGuarded(ServerPlayer player, ActiveAbility ability, int level) {
+        try {
+            return ability.canUse(player, level);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in canUse; refusing the use", ability.getId(), exception);
+            return false;
+        }
+    }
+
+    @ApiStatus.Internal
     public static void restartActiveEffects(ServerPlayer player) {
         Map.copyOf(getData(player).getActiveEffects()).forEach((ability, effect) -> {
             if (AbilityConfigs.isEnabled(ability)) {
-                try {
-                    ability.onEffectStart(player, effect.getLevel());
-                } catch (RuntimeException exception) {
-                    PlayerAbilities.LOGGER.error("Ability {} threw in onEffectStart; skipping it", ability.getId(), exception);
-                }
+                runHook(ability, "onEffectStart", () -> ability.onEffectStart(player, effect.getLevel()));
             }
         });
     }
@@ -591,6 +619,10 @@ public final class AbilityAPI {
     }
 
     public static boolean trigger(ServerPlayer player, TriggeredAbility<?> ability) {
+        return trigger(player, ability, null);
+    }
+
+    public static <T> boolean trigger(ServerPlayer player, TriggeredAbility<T> ability, @Nullable T context) {
         AbilityData abilityData = getData(player);
         int level = abilityData.getEffectiveLevel(ability);
         if (level == 0) {
@@ -605,13 +637,14 @@ public final class AbilityAPI {
             return false;
         }
         try {
-            return runTrigger(player, abilityData, ability, level);
+            return runTrigger(player, abilityData, ability, level, context);
         } finally {
             FIRING_TRIGGERS.remove(firingTrigger);
         }
     }
 
-    private static boolean runTrigger(ServerPlayer player, AbilityData abilityData, TriggeredAbility<?> ability, int level) {
+    private static <T> boolean runTrigger(ServerPlayer player, AbilityData abilityData, TriggeredAbility<T> ability,
+                                          int level, @Nullable T context) {
         Optional<RequirementProgress> pendingRequirements = abilityData.getRequirementProgress(ability);
         if (!player.isCreative() && pendingRequirements.isPresent()
                 && !pendingRequirements.get().meets(AbilityConfigs.killRequirement(ability, level),
@@ -627,7 +660,7 @@ public final class AbilityAPI {
         if (!abilityData.isGranted(ability)) {
             return false;
         }
-        ability.onTrigger(player, level);
+        runHook(ability, "onTrigger", () -> ability.onTrigger(player, level, context));
         applyDeclaredEffects(player, ability, level);
         payDeclaredResourceCost(player, ability, level);
         if (!abilityData.isOnCooldown(ability)) {
@@ -654,7 +687,7 @@ public final class AbilityAPI {
             @SuppressWarnings("unchecked")
             TriggeredAbility<T> matched = (TriggeredAbility<T>) grant.ability();
             try {
-                if (matched.shouldTrigger(player, grant.level(), context) && trigger(player, matched)) {
+                if (matched.shouldTrigger(player, grant.level(), context) && trigger(player, matched, context)) {
                     anyFired = true;
                     if (trigger.isExclusive()) {
                         return true;
@@ -668,13 +701,19 @@ public final class AbilityAPI {
         return anyFired;
     }
 
-    public static void applyEnabledTransitions(ServerPlayer player, Set<Ability> newlyDisabled, Set<Ability> newlyEnabled) {
+    @ApiStatus.Internal
+    public static void applyReloadedConfig(ServerPlayer player, Set<Ability> newlyDisabled, Set<Ability> newlyEnabled,
+                                           Map<Ability, Integer> maxLevelsBeforeReload) {
         AbilityData abilityData = getData(player);
+        AbilityResources.reclampAllToCurrentConfig(player);
+        refreshChargeLimits(player);
         for (Ability ability : newlyDisabled) {
-            int rawLevel = abilityData.getEffectiveLevelIgnoringDisabled(ability);
-            if (rawLevel == 0) {
+            int highestGrantedLevel = abilityData.getHighestGrantedLevel(ability);
+            if (highestGrantedLevel == 0) {
                 continue;
             }
+            int levelBeforeReload = Math.min(highestGrantedLevel,
+                    maxLevelsBeforeReload.getOrDefault(ability, AbilityConfigs.maxLevel(ability)));
             if (abilityData.getActiveUse().filter(use -> use.getAbility().equals(ability)).isPresent()) {
                 cancelUse(player);
             }
@@ -685,20 +724,49 @@ public final class AbilityAPI {
                 removeEffect(player, ability);
             }
             if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
-                deactivatePassive(player, passive, rawLevel);
+                deactivatePassive(player, passive, levelBeforeReload);
             }
             AbilityResources.clear(player, ability);
+            announceLevelChange(player, ability, levelBeforeReload, 0);
         }
         for (Ability ability : newlyEnabled) {
             int level = abilityData.getEffectiveLevel(ability);
-            if (level > 0 && ability instanceof PassiveAbility passive) {
+            if (level == 0) {
+                continue;
+            }
+            if (ability instanceof PassiveAbility passive) {
                 applyStartingStateIfLocked(abilityData, passive);
                 if (!abilityData.isPassiveDisabled(passive)) {
                     activatePassive(player, passive, level);
                 }
             }
+            announceLevelChange(player, ability, 0, level);
         }
+        maxLevelsBeforeReload.forEach((ability, maxLevelBeforeReload) -> {
+            int highestGrantedLevel = abilityData.getHighestGrantedLevel(ability);
+            if (highestGrantedLevel == 0 || newlyEnabled.contains(ability) || !AbilityConfigs.isEnabled(ability)) {
+                return;
+            }
+            int levelBeforeReload = Math.min(highestGrantedLevel, maxLevelBeforeReload);
+            int levelNow = abilityData.getEffectiveLevel(ability);
+            if (levelBeforeReload == levelNow) {
+                return;
+            }
+            if (abilityData.getActiveUse().filter(use -> use.getAbility().equals(ability)).isPresent()) {
+                cancelUse(player);
+            }
+            if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
+                deactivatePassive(player, passive, levelBeforeReload);
+                activatePassive(player, passive, levelNow);
+            }
+            announceLevelChange(player, ability, levelBeforeReload, levelNow);
+        });
         AbilitySync.syncAbilities(player);
+    }
+
+    private static void announceLevelChange(ServerPlayer player, Ability ability, int oldLevel, int newLevel) {
+        runHook(ability, "onLevelChanged", () -> ability.onLevelChanged(player, oldLevel, newLevel));
+        NeoForge.EVENT_BUS.post(new AbilityLevelChangedEvent(player, ability, oldLevel, newLevel));
     }
 
     public static boolean isPassiveEnabled(Player player, PassiveAbility passive) {
@@ -729,6 +797,7 @@ public final class AbilityAPI {
         return true;
     }
 
+    @ApiStatus.Internal
     public static void activatePassive(ServerPlayer player, PassiveAbility passive, int level) {
         turnOffRestOfExclusiveGroup(player, passive);
         if (getData(player).isPassiveDisabled(passive)) {
@@ -736,11 +805,7 @@ public final class AbilityAPI {
         }
         removeAttributeGrants(player, passive);
         applyAttributeGrants(player, passive, level);
-        try {
-            passive.onActivated(player, level);
-        } catch (RuntimeException exception) {
-            PlayerAbilities.LOGGER.error("Ability {} threw in onActivated; skipping it", passive.getId(), exception);
-        }
+        runHook(passive, "onActivated", () -> passive.onActivated(player, level));
     }
 
     private static void turnOffRestOfExclusiveGroup(ServerPlayer player, Ability turnedOn) {
@@ -780,6 +845,7 @@ public final class AbilityAPI {
         return false;
     }
 
+    @ApiStatus.Internal
     public static void deactivatePassive(ServerPlayer player, PassiveAbility passive, int level) {
         removeAttributeGrants(player, passive);
         try {
@@ -821,6 +887,7 @@ public final class AbilityAPI {
         }
     }
 
+    @ApiStatus.Internal
     public static void removeAttributeGrants(ServerPlayer player, PassiveAbility passive) {
         AbilityAttributeModifiers.removeAll(player, passive, PASSIVE_MODIFIER_KIND);
     }
@@ -848,6 +915,7 @@ public final class AbilityAPI {
         getData(player).markChargeLimitsStale();
     }
 
+    @ApiStatus.Internal
     public static void refreshChargeLimits(ServerPlayer player) {
         refreshChargeLimits(player, getData(player));
     }

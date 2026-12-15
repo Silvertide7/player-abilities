@@ -50,6 +50,9 @@ public abstract class Ability {
         return List.of();
     }
 
+    public void onLevelChanged(ServerPlayer player, int oldLevel, int newLevel) {
+    }
+
     public void onEffectStart(ServerPlayer player, int level) {
     }
 

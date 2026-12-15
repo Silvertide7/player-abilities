@@ -16,6 +16,7 @@ import net.silvertide.player_abilities.data.AbilityData;
 import net.silvertide.player_abilities.data.AbilityResourceState;
 import net.silvertide.player_abilities.network.AbilitySync;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -183,11 +184,21 @@ public final class AbilityResources {
         if (abilityData.getResourcesOldestGainFirst().isEmpty()) {
             return;
         }
-        for (Map.Entry<Ability, AbilityResourceState> entry : List.copyOf(abilityData.getResourcesOldestGainFirst().entrySet())) {
-            Ability ability = entry.getKey();
-            AbilityResourceState state = entry.getValue();
-            if (abilityData.getResourceState(ability) == state && state.tickDecayAndReportPointDue()) {
-                loseDecayedPoint(player, abilityData, ability, state.getValue());
+        List<Map.Entry<Ability, AbilityResourceState>> resourcesWithPointDue = null;
+        for (Map.Entry<Ability, AbilityResourceState> entry : abilityData.getResourcesOldestGainFirst().entrySet()) {
+            if (entry.getValue().tickDecayAndReportPointDue()) {
+                if (resourcesWithPointDue == null) {
+                    resourcesWithPointDue = new ArrayList<>();
+                }
+                resourcesWithPointDue.add(Map.entry(entry.getKey(), entry.getValue()));
+            }
+        }
+        if (resourcesWithPointDue == null) {
+            return;
+        }
+        for (Map.Entry<Ability, AbilityResourceState> due : resourcesWithPointDue) {
+            if (abilityData.getResourceState(due.getKey()) == due.getValue()) {
+                loseDecayedPoint(player, abilityData, due.getKey(), due.getValue().getValue());
             }
         }
     }

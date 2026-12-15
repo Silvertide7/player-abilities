@@ -101,4 +101,21 @@ public final class DevMarkGameTests {
         helper.assertTrue(MarkAPI.hasMark(nearbyMonster, DevMarks.MARKED_FOR_DEATH, applier), "mark did not spread on death");
         helper.succeed();
     }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void throwingMarkHooksAreSkippedAndDamageIsLeftUnchanged(GameTestHelper helper) {
+        IronGolem target = helper.spawnWithNoFreeWill(EntityType.IRON_GOLEM, TARGET_POSITION);
+        Pig applier = helper.spawnWithNoFreeWill(EntityType.PIG, TARGET_POSITION);
+        helper.assertTrue(MarkAPI.apply(target, DevMarks.THROWING, applier, LONG_DURATION_TICKS, AbilityAPI.MIN_LEVEL),
+                "a throwing onApplied stopped the mark being applied");
+        MarkAPI.serverTick(target);
+        float healthBeforeHit = target.getHealth();
+        float hitDamage = 4f;
+        target.hurt(helper.getLevel().damageSources().generic(), hitDamage);
+        helper.assertTrue(Math.abs(healthBeforeHit - target.getHealth() - hitDamage) < 1.0e-4f,
+                "a throwing modifyIncomingDamage changed the damage");
+        helper.assertTrue(MarkAPI.remove(target, DevMarks.THROWING, applier), "a mark with throwing hooks could not be removed");
+        helper.assertTrue(!MarkAPI.hasMark(target, DevMarks.THROWING), "a throwing onEnded kept the mark");
+        helper.succeed();
+    }
 }

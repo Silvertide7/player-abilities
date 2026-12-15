@@ -1,6 +1,7 @@
 package net.silvertide.player_abilities.api;
 
 import net.minecraft.server.level.ServerPlayer;
+import org.jetbrains.annotations.Nullable;
 
 public abstract class TriggeredAbility<T> extends GatedAbility {
     public abstract AbilityTrigger<T> getTrigger();
@@ -10,5 +11,9 @@ public abstract class TriggeredAbility<T> extends GatedAbility {
     }
 
     public void onTrigger(ServerPlayer player, int level) {
+    }
+
+    public void onTrigger(ServerPlayer player, int level, @Nullable T context) {
+        onTrigger(player, level);
     }
 }

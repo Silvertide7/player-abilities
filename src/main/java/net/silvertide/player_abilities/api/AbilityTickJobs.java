@@ -81,7 +81,7 @@ public final class AbilityTickJobs {
                     continue;
                 }
                 scheduled.ticksUntilRun = scheduled.intervalTicks;
-                if (!scheduled.job.tick(player)) {
+                if (!tickGuarded(scheduled.job, player)) {
                     scheduled.cancelled = true;
                     anyCancelled = true;
                 }
@@ -98,5 +98,14 @@ public final class AbilityTickJobs {
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         JOBS_BY_PLAYER.clear();
+    }
+
+    private static boolean tickGuarded(TickJob job, ServerPlayer player) {
+        try {
+            return job.tick(player);
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Tick job {} threw; cancelling it", job, exception);
+            return false;
+        }
     }
 }

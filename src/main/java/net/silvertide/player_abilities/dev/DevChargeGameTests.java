@@ -146,4 +146,25 @@ public final class DevChargeGameTests {
                 "the lockout length was reused for the next charge");
         helper.succeed();
     }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void loweringThenRestoringMaxChargesGivesNoChargesBack(GameTestHelper helper) {
+        int rechargeTicks = 20;
+        Cooldown allThreeSpent = new Cooldown(rechargeTicks, rechargeTicks, 0, 3, rechargeTicks);
+        Cooldown restored = allThreeSpent.withLimits(1, rechargeTicks).withLimits(3, rechargeTicks);
+        helper.assertTrue(restored.availableCharges() == 0,
+                "a 3 to 1 to 3 max toggle gave back " + restored.availableCharges() + " charges");
+        Cooldown oneOfThreeLeft = new Cooldown(rechargeTicks, rechargeTicks, 1, 3, rechargeTicks);
+        helper.assertTrue(oneOfThreeLeft.withLimits(1, rechargeTicks).withLimits(3, rechargeTicks).availableCharges() == 1,
+                "a 3 to 1 to 3 max toggle changed one available charge");
+        Cooldown loweredToOne = allThreeSpent.withLimits(1, rechargeTicks);
+        helper.assertTrue(loweredToOne.availableCharges() == 0, "a negative charge balance was reported as available");
+        helper.assertTrue(loweredToOne.withChargesAdded(1).withLimits(3, rechargeTicks).availableCharges() == 1,
+                "adding a charge while charges were owed cancelled the debt");
+        helper.assertTrue(!loweredToOne.withOneChargeRestoredAndTimerRestarted().withOneChargeRestoredAndTimerRestarted()
+                .hasChargeAvailable(), "charges still owed were skipped when recharging");
+        helper.assertTrue(loweredToOne.withOneChargeRestoredAndTimerRestarted().withOneChargeRestoredAndTimerRestarted()
+                .withOneChargeRestoredAndTimerRestarted().isFull(), "recharging every spent charge did not fill the ability");
+        helper.succeed();
+    }
 }

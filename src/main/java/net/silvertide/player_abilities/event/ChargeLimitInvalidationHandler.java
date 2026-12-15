@@ -43,8 +43,8 @@ public final class ChargeLimitInvalidationHandler {
 
     @SubscribeEvent
     public static void onEquipmentChanged(LivingEquipmentChangeEvent event) {
-        if (!onlyDurabilityOrCountChanged(event.getFrom(), event.getTo())) {
-            markStaleIfServerPlayer(event.getEntity());
+        if (event.getEntity() instanceof ServerPlayer player && !onlyDurabilityOrCountChanged(event.getFrom(), event.getTo())) {
+            AbilityAPI.markChargeLimitsStale(player);
         }
     }
 

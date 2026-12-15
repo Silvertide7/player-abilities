@@ -204,4 +204,16 @@ public final class DevUseRuleGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void throwingUseHooksAreSkippedAndTheUseStillEnds(GameTestHelper helper) {
+        ActiveAbility throwingHooks = devAbility("throwing_hooks");
+        ServerPlayer player = playerUsing(helper, throwingHooks);
+        tick(player, ThrowingHooksAbility.USE_TICKS + 1);
+        helper.assertTrue(!isUsing(player), "a throwing onUseComplete left the use in progress");
+        helper.assertTrue(AbilityAPI.use(player, throwingHooks), "the ability could not be used again after hooks threw");
+        AbilityAPI.cancelUse(player);
+        helper.assertTrue(!isUsing(player), "a throwing onUseComplete stopped the use being cancelled");
+        helper.succeed();
+    }
 }

@@ -19,6 +19,7 @@ import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.Selection;
 import net.silvertide.player_abilities.data.SelectionData;
 import net.silvertide.player_abilities.network.SyncSelectionsPayload;
+import org.jetbrains.annotations.ApiStatus;
 
 import java.util.List;
 import java.util.Optional;
@@ -168,6 +169,7 @@ public final class SelectionAPI {
         }
     }
 
+    @ApiStatus.Internal
     public static void serverTick(ServerPlayer player) {
         Optional<SelectionData> selectionData = player.getExistingData(AbilityAttachments.SELECTION_DATA);
         if (selectionData.isEmpty()) {

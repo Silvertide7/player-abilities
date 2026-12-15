@@ -24,7 +24,6 @@ import org.joml.Matrix4f;
 
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID, value = Dist.CLIENT)
 public final class SelectionVisuals {
@@ -43,13 +42,16 @@ public final class SelectionVisuals {
         syncedSelections = List.copyOf(selections);
     }
 
-    public static Optional<Integer> findSelectedEntityColorRgb(Entity entity) {
+    public static int findSelectedEntityColorRgb(Entity entity) {
+        if (syncedSelections.isEmpty()) {
+            return EntityOutlineColors.NO_OUTLINE_COLOR;
+        }
         for (Selection selection : syncedSelections) {
             if (selection instanceof Selection.OfEntity ofEntity && ofEntity.entityId() == entity.getId()) {
-                return Optional.of(ofEntity.colorRgb());
+                return ofEntity.colorRgb();
             }
         }
-        return Optional.empty();
+        return EntityOutlineColors.NO_OUTLINE_COLOR;
     }
 
     @SubscribeEvent

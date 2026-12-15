@@ -12,7 +12,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 public abstract class EntityOutlineGlowMixin {
     @Inject(method = "shouldEntityAppearGlowing", at = @At("HEAD"), cancellable = true)
     private void playerAbilities$glowWhenSelectionOrMarkOutlineIsVisible(Entity entity, CallbackInfoReturnable<Boolean> callbackInfo) {
-        if (EntityOutlineColors.findSelectionOrMarkColorRgb(entity).isPresent()) {
+        if (EntityOutlineColors.findSelectionOrMarkColorRgb(entity) != EntityOutlineColors.NO_OUTLINE_COLOR) {
             callbackInfo.setReturnValue(true);
         }
     }

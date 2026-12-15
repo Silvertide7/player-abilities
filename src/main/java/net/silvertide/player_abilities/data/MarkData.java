@@ -5,6 +5,7 @@ import net.silvertide.player_abilities.api.mark.MarkScope;
 import org.jetbrains.annotations.Nullable;
 
 import java.util.Collection;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -17,6 +18,7 @@ public final class MarkData {
     }
 
     private final Map<MarkKey, ActiveMark> marksByKey = new LinkedHashMap<>();
+    private final Collection<ActiveMark> readOnlyMarks = Collections.unmodifiableCollection(marksByKey.values());
 
     private static MarkKey keyFor(Mark mark, @Nullable UUID applierId) {
         boolean hasOwnInstancePerApplier = mark.getScope() == MarkScope.PER_APPLIER && applierId != null;
@@ -50,6 +52,10 @@ public final class MarkData {
 
     public boolean isEmpty() {
         return marksByKey.isEmpty();
+    }
+
+    public Collection<ActiveMark> readOnlyView() {
+        return readOnlyMarks;
     }
 
     public List<ActiveMark> snapshot() {
