@@ -26,7 +26,7 @@ A gated ability can hold several uses that recharge one at a time. `GatedAbility
 
 - **Model**: the `Cooldown` record carries `availableCharges` and `maxCharges`. An entry exists while at least one charge is recharging. `isOnCooldown` means "no charges available", not "has an entry"; use `getCooldown(...).isPresent()` for the latter. One timer recharges one charge, then restarts until full.
 - **Spending**: the engine's `spendCharge` replaces the old "start the cooldown" step. A running recharge is not restarted. Each spend and each level change re-reads max charges and the per-charge recharge time (`rechargeTicks`, which includes the cooldown attribute), so a lockout or an old level never sticks. Kill/damage requirements reset only when the last charge is spent.
-- **API**: `setCooldown` locks out every charge (and `setCooldown(0)` refills); `reduceCooldown` shortens the charge recharging; `addCharges`, `getCharges`, `getMaxCharges`.
+- **API**: `setCooldown` locks out every charge (and `setCooldown(0)` refills); `reduceCooldown` shortens the charge recharging; `spendCharge` takes one charge without using the ability (false if not held or none available; true without spending in creative or with no recharge time, as for a use; requirement reset as for a use); `addCharges`, `getCharges`, `getMaxCharges`.
 - **Config**: `AbilityConfig` was at the 16-field `RecordCodecBuilder` limit, so `cooldown_ticks` and `max_charges` live in the flattened `CooldownConfig` map codec. Group new keys the same way.
 - **Compatibility**: one-charge abilities and saves from before charges behave exactly as before (`charges` and `max_charges` are optional in the saved cooldown).
 

@@ -980,6 +980,21 @@ public final class AbilityAPI {
         }
     }
 
+    public static boolean spendCharge(ServerPlayer player, GatedAbility ability) {
+        AbilityData abilityData = getData(player);
+        int level = abilityData.getEffectiveLevel(ability);
+        if (level < MIN_LEVEL) {
+            return false;
+        }
+        refreshChargeLimits(player, abilityData, ability, level);
+        if (abilityData.isOnCooldown(ability)) {
+            return false;
+        }
+        spendCharge(player, abilityData, ability, level);
+        resetRequirementProgress(player, abilityData, ability, level);
+        return true;
+    }
+
     public static void addCharges(ServerPlayer player, GatedAbility ability, int amount) {
         AbilityData abilityData = getData(player);
         Optional<Cooldown> recharging = abilityData.getCooldown(ability);

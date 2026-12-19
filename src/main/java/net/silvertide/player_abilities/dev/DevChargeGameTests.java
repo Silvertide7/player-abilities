@@ -101,6 +101,20 @@ public final class DevChargeGameTests {
     }
 
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void spendChargeTakesOneChargeAndRefusesAtZero(GameTestHelper helper) {
+        ServerPlayer player = playerWithDash(helper);
+        for (int spend = 1; spend <= DashAbility.MAX_CHARGES; spend++) {
+            helper.assertTrue(AbilityAPI.spendCharge(player, dash()), "spend " + spend + " was refused with charges left");
+            helper.assertTrue(AbilityAPI.getCharges(player, dash()) == DashAbility.MAX_CHARGES - spend,
+                    "spend " + spend + " did not take exactly one charge");
+        }
+        helper.assertTrue(!AbilityAPI.spendCharge(player, dash()), "spend was allowed with no charges");
+        AbilityAPI.revoke(player, TEST_GRANT_SOURCE, dash());
+        helper.assertTrue(!AbilityAPI.spendCharge(player, dash()), "spend was allowed on an ability not held");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
     public static void cooldownSavedBeforeChargesDecodesAsLockedOutSingleCharge(GameTestHelper helper) {
         Cooldown loaded = Cooldown.CODEC.parse(JsonOps.INSTANCE,
                 JsonParser.parseString("{\"total\": 100, \"remaining\": 40}")).getOrThrow();
