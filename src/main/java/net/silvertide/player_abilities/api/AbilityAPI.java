@@ -37,6 +37,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -44,6 +45,9 @@ import java.util.function.Consumer;
 
 public final class AbilityAPI {
     public static final int MIN_LEVEL = 1;
+    public static final int DEFAULT_MESSAGE_COLOR_RGB = 0xFFFFFF;
+    public static final int DEFAULT_MESSAGE_DURATION_TICKS = 60;
+    public static final int LONGEST_MESSAGE_DURATION_TICKS = 200;
     private static final String PASSIVE_MODIFIER_KIND = "passive";
     private static final int CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS = 100;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
@@ -597,6 +601,20 @@ public final class AbilityAPI {
 
     public static void setEffectData(ServerPlayer player, Ability ability, @Nullable Object effectData) {
         getData(player).setEffectData(ability, effectData);
+    }
+
+    public static void showMessage(ServerPlayer player, Component message) {
+        showMessage(player, message, DEFAULT_MESSAGE_COLOR_RGB);
+    }
+
+    public static void showMessage(ServerPlayer player, Component message, int colorRgb) {
+        showMessage(player, message, colorRgb, DEFAULT_MESSAGE_DURATION_TICKS);
+    }
+
+    public static void showMessage(ServerPlayer player, Component message, int colorRgb, int durationTicks) {
+        Objects.requireNonNull(message, "message");
+        AbilitySync.sendMessage(player, message, colorRgb,
+                Mth.clamp(durationTicks, 1, LONGEST_MESSAGE_DURATION_TICKS));
     }
 
     public static void showIndicator(ServerPlayer player, Ability ability) {

@@ -1,1 +1,3 @@
-- New `AbilityAPI.spendCharge(player, ability)` spends one charge of an ability without using it, for addons that consume charges on their own terms. It returns false when the player does not have the ability or has no charge left, and resets kill and damage requirements when the last charge goes, like a normal use.
+- New `AbilityAPI.showMessage(player, message)` shows a short temporary message on the player's HUD, such as "+10 Grit". Messages appear next to the other ability HUD elements in the `hud_position` corner, stack up to six when several arrive, and fade out one at a time.
+- Optional `showMessage` parameters set the text color and how long the message stays (3 seconds by default, up to 10).
+- New client config option `hud_message_background` (on by default) turns off the faint dark background behind these messages.

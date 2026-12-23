@@ -1,6 +1,7 @@
 package net.silvertide.player_abilities.network;
 
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.silvertide.player_abilities.api.Ability;
@@ -46,6 +47,10 @@ public final class AbilitySync {
                 .getActiveEffects().entrySet().stream()
                 .collect(Collectors.toMap(entry -> entry.getKey().getId(), Map.Entry::getValue));
         PacketDistributor.sendToPlayer(player, new SyncEffectsPayload(effects));
+    }
+
+    public static void sendMessage(ServerPlayer player, Component message, int colorRgb, int durationTicks) {
+        PacketDistributor.sendToPlayer(player, new ShowMessagePayload(message, colorRgb, durationTicks));
     }
 
     public static void syncIndicators(ServerPlayer player) {

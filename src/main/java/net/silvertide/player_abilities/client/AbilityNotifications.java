@@ -50,6 +50,7 @@ public final class AbilityNotifications {
 
     private static final List<Notice> ACTIVATED_NOTICES = new ArrayList<>();
     private static final List<Notice> READY_NOTICES = new ArrayList<>();
+    public static final HudMessageStack MESSAGES = new HudMessageStack();
 
     private AbilityNotifications() {
     }
@@ -77,10 +78,14 @@ public final class AbilityNotifications {
 
     @SubscribeEvent
     public static void onClientTick(ClientTickEvent.Post event) {
-        LocalPlayer player = Minecraft.getInstance().player;
+        Minecraft minecraft = Minecraft.getInstance();
+        LocalPlayer player = minecraft.player;
         if (player == null) {
             clearAll();
             return;
+        }
+        if (!minecraft.isPaused()) {
+            MESSAGES.tick();
         }
         tickDown(ACTIVATED_NOTICES);
         tickDown(READY_NOTICES);
@@ -91,6 +96,7 @@ public final class AbilityNotifications {
     }
 
     private static void clearAll() {
+        MESSAGES.clear();
         if (!ACTIVATED_NOTICES.isEmpty()) {
             ACTIVATED_NOTICES.clear();
         }

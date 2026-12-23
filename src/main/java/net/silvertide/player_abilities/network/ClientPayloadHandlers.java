@@ -107,6 +107,10 @@ public final class ClientPayloadHandlers {
         AbilityRegistry.getGated(payload.abilityId()).ifPresent(AbilityNotifications::onAbilityReady);
     }
 
+    public static void handleShowMessage(ShowMessagePayload payload, IPayloadContext context) {
+        AbilityNotifications.MESSAGES.add(payload.message(), payload.colorRgb(), payload.durationTicks());
+    }
+
     public static void handleSyncRequirement(SyncRequirementPayload payload, IPayloadContext context) {
         AbilityRegistry.getGated(payload.abilityId()).ifPresent(active -> {
             var abilityData = context.player().getData(AbilityAttachments.ABILITY_DATA);

@@ -43,6 +43,7 @@ public final class AbilityClientConfig {
     public static final ModConfigSpec.EnumValue<HudPosition> HUD_POSITION;
     public static final ModConfigSpec.EnumValue<StatusDisplay> HUD_STATUS_DISPLAY;
     public static final ModConfigSpec.BooleanValue HUD_STATUS_LABELS;
+    public static final ModConfigSpec.BooleanValue HUD_MESSAGE_BACKGROUND;
     public static final ModConfigSpec.EnumValue<ResourcePosition> RESOURCE_POSITION;
     public static final ModConfigSpec.IntValue KEPT_RESOURCE_IDLE_SECONDS_BEFORE_HIDING;
 
@@ -56,10 +57,10 @@ public final class AbilityClientConfig {
                         "ALWAYS - always shown in full (icon, name, cooldown/status).",
                         "CONTEXTUAL - full HUD shown for 15s after selecting or using an ability, hidden otherwise.",
                         "MINIMIZE - full HUD for 15s after selecting or using an ability, then just the icon with its cooldown shading.",
-                        "NEVER - hidden (the progress bar still shows while an ability is in use).")
+                        "NEVER - hidden (the progress bar, ready notices, and ability messages still show).")
                 .defineEnum("hud_display", HudDisplay.ALWAYS);
         HUD_POSITION = builder
-                .comment("Screen corner for the ability HUD (selected ability, active effects, ready notices).")
+                .comment("Screen corner for the ability HUD (selected ability, active effects, ready notices, messages).")
                 .defineEnum("hud_position", HudPosition.BOTTOM_LEFT);
         HUD_STATUS_DISPLAY = builder
                 .comment("Status icons in the ability HUD corner (active effects, auras, and abilities showing an indicator):",
@@ -70,6 +71,9 @@ public final class AbilityClientConfig {
         HUD_STATUS_LABELS = builder
                 .comment("Show the name and timer beside each status icon (true) or the icons alone (false).")
                 .define("hud_status_labels", true);
+        HUD_MESSAGE_BACKGROUND = builder
+                .comment("Draw a faint dark background behind ability messages (true) or the text alone (false).")
+                .define("hud_message_background", true);
         RESOURCE_POSITION = builder
                 .comment("Where ability resource bars are drawn:",
                         "CROSSHAIR - centred just below the crosshair.",

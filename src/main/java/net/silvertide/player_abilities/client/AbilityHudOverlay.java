@@ -67,6 +67,10 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final float STATUS_SLIDE_PIXELS_PER_MILLISECOND = 0.12f;
     private static final int STATUS_LINE_OFFSET = 10;
     private static final int READY_NOTICE_COLOR = 0xFF66DD66;
+    private static final int MESSAGE_ROW_HEIGHT = 12;
+    private static final int MESSAGE_PADDING = 2;
+    private static final int MESSAGE_BACKGROUND_ALPHA = 0x40;
+    private static final int LOWEST_TEXT_ALPHA_NOT_DRAWN_OPAQUE = 4;
     private static final int QUICK_CAST_CELL_SIZE = 14;
     private static final int QUICK_CAST_ICON_SIZE = 12;
     private static final int QUICK_CAST_CELL_GAP = 2;
@@ -166,18 +170,21 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             stackCursor = renderQuickCastStrip(guiGraphics, minecraft, abilityData, stackCursor, rightSide, topSide);
         }
         int statusCursor = renderReadyNotices(guiGraphics, minecraft, stackCursor, rightSide, topSide);
+        int messagesCursor = statusCursor;
+        guiGraphics.enableScissor(0, topSide ? statusCursor : 0, guiGraphics.guiWidth(),
+                topSide ? guiGraphics.guiHeight() : statusCursor);
         if (isStatusVisible(displayMode, widgetVisible)) {
             int slidingCursor = slideStatusCursorToward(statusCursor, position, guiGraphics.guiHeight());
-            guiGraphics.enableScissor(0, topSide ? statusCursor : 0, guiGraphics.guiWidth(),
-                    topSide ? guiGraphics.guiHeight() : statusCursor);
             int indicatorsCursor = renderEffects(guiGraphics, minecraft, abilityData, slidingCursor, rightSide, topSide);
             int aurasCursor = renderIndicators(guiGraphics, minecraft, abilityData, indicatorsCursor, rightSide, topSide);
             int shieldsCursor = renderAuras(guiGraphics, minecraft, player, aurasCursor, rightSide, topSide);
-            renderShields(guiGraphics, minecraft, player, shieldsCursor, rightSide, topSide);
-            guiGraphics.disableScissor();
+            messagesCursor = renderShields(guiGraphics, minecraft, player, shieldsCursor, rightSide, topSide);
         } else {
             slidingStatusCursor = STATUS_CURSOR_NOT_YET_PLACED;
         }
+        renderMessages(guiGraphics, minecraft, messagesCursor, rightSide, topSide,
+                deltaTracker.getGameTimeDeltaPartialTick(true));
+        guiGraphics.disableScissor();
         if (!widgetVisible) {
             if (showBareIcon) {
                 renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
@@ -461,6 +468,45 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         return stackCursor;
     }
 
+    private void renderMessages(GuiGraphics guiGraphics, Minecraft minecraft, int stackCursor,
+                                boolean rightSide, boolean topSide, float partialTick) {
+        List<HudMessageStack.Message> messages = AbilityNotifications.MESSAGES.oldestFirst();
+        if (messages.isEmpty()) {
+            return;
+        }
+        float rowEdge = stackCursor;
+        for (HudMessageStack.Message message : messages) {
+            float remainingFraction = 1.0f - message.fadeOutProgress(partialTick);
+            float occupiedHeight = MESSAGE_ROW_HEIGHT * remainingFraction;
+            float rowTop = topSide ? rowEdge + occupiedHeight - MESSAGE_ROW_HEIGHT : rowEdge - occupiedHeight;
+            int clipEdge = Math.round(rowEdge);
+            guiGraphics.enableScissor(0, topSide ? clipEdge : 0, guiGraphics.guiWidth(),
+                    topSide ? guiGraphics.guiHeight() : clipEdge);
+            renderMessage(guiGraphics, minecraft, message, rowTop,
+                    remainingFraction * message.fadeInProgress(partialTick), rightSide);
+            guiGraphics.disableScissor();
+            rowEdge += topSide ? occupiedHeight : -occupiedHeight;
+        }
+    }
+
+    private void renderMessage(GuiGraphics guiGraphics, Minecraft minecraft, HudMessageStack.Message message, float rowTop,
+                               float opacity, boolean rightSide) {
+        int textAlpha = Math.round(255 * opacity);
+        if (textAlpha < LOWEST_TEXT_ALPHA_NOT_DRAWN_OPAQUE) {
+            return;
+        }
+        int rowWidth = minecraft.font.width(message.text()) + 2 * MESSAGE_PADDING;
+        guiGraphics.pose().pushPose();
+        guiGraphics.pose().translate(rightSide ? guiGraphics.guiWidth() - MARGIN - rowWidth : MARGIN, rowTop, 0);
+        if (AbilityClientConfig.HUD_MESSAGE_BACKGROUND.get()) {
+            guiGraphics.fill(0, 0, rowWidth, MESSAGE_ROW_HEIGHT,
+                    FastColor.ARGB32.color(Math.round(MESSAGE_BACKGROUND_ALPHA * opacity), CELL_BACKGROUND));
+        }
+        guiGraphics.drawString(minecraft.font, message.text(), MESSAGE_PADDING, MESSAGE_PADDING,
+                FastColor.ARGB32.color(textAlpha, message.colorRgb()));
+        guiGraphics.pose().popPose();
+    }
+
     private static long packRequirementCacheKey(int configGeneration, int level, int cappedKills, int cappedDamage) {
         return (long) configGeneration << 52 | (long) level << 40 | (long) cappedKills << 20 | cappedDamage;
     }
@@ -550,10 +596,10 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         return stackCursor;
     }
 
-    private void renderShields(GuiGraphics guiGraphics, Minecraft minecraft, LocalPlayer player, int stackCursor,
-                               boolean rightSide, boolean topSide) {
+    private int renderShields(GuiGraphics guiGraphics, Minecraft minecraft, LocalPlayer player, int stackCursor,
+                              boolean rightSide, boolean topSide) {
         if (!player.hasData(AbilityAttachments.SHIELD_DATA)) {
-            return;
+            return stackCursor;
         }
         for (ActiveShield activeShield : player.getData(AbilityAttachments.SHIELD_DATA).view()) {
             int lineY = topSide ? stackCursor : stackCursor - EFFECT_ICON_SIZE;
@@ -573,6 +619,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             }
             stackCursor += (topSide ? 1 : -1) * (EFFECT_ICON_SIZE + 2);
         }
+        return stackCursor;
     }
 
     private Component shieldLine(ActiveShield activeShield) {
