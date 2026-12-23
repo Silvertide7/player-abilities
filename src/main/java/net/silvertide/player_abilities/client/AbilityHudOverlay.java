@@ -69,6 +69,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
     private static final int READY_NOTICE_COLOR = 0xFF66DD66;
     private static final int MESSAGE_ROW_HEIGHT = 12;
     private static final int MESSAGE_PADDING = 2;
+    private static final int MESSAGE_GAP_ABOVE_PLAYER_BARS = 4;
     private static final int MESSAGE_BACKGROUND_ALPHA = 0x40;
     private static final int LOWEST_TEXT_ALPHA_NOT_DRAWN_OPAQUE = 4;
     private static final int QUICK_CAST_CELL_SIZE = 14;
@@ -181,6 +182,9 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             messagesCursor = renderShields(guiGraphics, minecraft, player, shieldsCursor, rightSide, topSide);
         } else {
             slidingStatusCursor = STATUS_CURSOR_NOT_YET_PLACED;
+        }
+        if (!topSide) {
+            messagesCursor = Math.min(messagesCursor, lowestMessageEdgeAbovePlayerBars(guiGraphics, minecraft));
         }
         renderMessages(guiGraphics, minecraft, messagesCursor, rightSide, topSide,
                 deltaTracker.getGameTimeDeltaPartialTick(true));
@@ -466,6 +470,11 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
             stackCursor += (topSide ? 1 : -1) * (minecraft.font.lineHeight + 2);
         }
         return stackCursor;
+    }
+
+    private static int lowestMessageEdgeAbovePlayerBars(GuiGraphics guiGraphics, Minecraft minecraft) {
+        int playerBarsHeight = Math.max(minecraft.gui.leftHeight, minecraft.gui.rightHeight);
+        return guiGraphics.guiHeight() - playerBarsHeight - MESSAGE_GAP_ABOVE_PLAYER_BARS;
     }
 
     private void renderMessages(GuiGraphics guiGraphics, Minecraft minecraft, int stackCursor,

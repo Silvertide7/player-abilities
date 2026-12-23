@@ -1,3 +1,1 @@
-- New `AbilityAPI.showMessage(player, message)` shows a short temporary message on the player's HUD, such as "+10 Grit". Messages appear next to the other ability HUD elements in the `hud_position` corner, stack up to six when several arrive, and fade out one at a time.
-- Optional `showMessage` parameters set the text color and how long the message stays (3 seconds by default, up to 10).
-- New client config option `hud_message_background` (on by default) turns off the faint dark background behind these messages.
+- HUD messages in a bottom corner now always sit above the hotbar, health, armor, food and air bars, instead of overlapping the hotbar when no other ability HUD is showing.
