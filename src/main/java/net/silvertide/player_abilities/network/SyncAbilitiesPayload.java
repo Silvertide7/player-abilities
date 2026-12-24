@@ -16,6 +16,7 @@ import java.util.Set;
 
 public record SyncAbilitiesPayload(int playerEntityId, Map<ResourceLocation, Integer> grantedLevels,
                                    Set<ResourceLocation> disabledPassiveIds,
+                                   Set<ResourceLocation> offInAdventureModeIds,
                                    Optional<ResourceLocation> selectedId,
                                    List<ResourceLocation> pinnedIds) implements CustomPacketPayload {
     public static final Type<SyncAbilitiesPayload> TYPE = new Type<>(PlayerAbilities.id("sync_abilities"));
@@ -23,6 +24,7 @@ public record SyncAbilitiesPayload(int playerEntityId, Map<ResourceLocation, Int
             ByteBufCodecs.VAR_INT, SyncAbilitiesPayload::playerEntityId,
             ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, ByteBufCodecs.VAR_INT), SyncAbilitiesPayload::grantedLevels,
             ByteBufCodecs.collection(HashSet::new, ResourceLocation.STREAM_CODEC), SyncAbilitiesPayload::disabledPassiveIds,
+            ByteBufCodecs.collection(HashSet::new, ResourceLocation.STREAM_CODEC), SyncAbilitiesPayload::offInAdventureModeIds,
             ByteBufCodecs.optional(ResourceLocation.STREAM_CODEC), SyncAbilitiesPayload::selectedId,
             ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), SyncAbilitiesPayload::pinnedIds,
             SyncAbilitiesPayload::new);

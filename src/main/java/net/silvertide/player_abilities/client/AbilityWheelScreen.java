@@ -384,7 +384,7 @@ public final class AbilityWheelScreen extends Screen {
             int contentY = (int) (centerY + Mth.sin(midRadians) * contentRadius);
             ActiveAbility ability = pageAbilities.get(sector);
             AbilityIcons.render(guiGraphics, minecraft.font, ability, contentX - 8, contentY - 8, 16);
-            if (abilityData.isOnCooldown(ability) || abilityData.hasUnmetRequirements(ability)) {
+            if (abilityData.isOffInAdventureMode(ability) || abilityData.isOnCooldown(ability) || abilityData.hasUnmetRequirements(ability)) {
                 guiGraphics.fill(contentX + 7, contentY - 11, contentX + 11, contentY - 7, COOLDOWN_MARKER_COLOR);
             }
             if (isShowingPinnedPage()) {

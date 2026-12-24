@@ -23,6 +23,7 @@ import java.util.Optional;
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID, value = Dist.CLIENT)
 public final class AbilityIcons {
     public static final Component READY = Component.translatable("hud.player_abilities.ready");
+    public static final Component DISABLED = Component.translatable("hud.player_abilities.disabled");
     public static final Component NO_ABILITIES = Component.translatable("hud.player_abilities.no_abilities");
 
     private static final Map<Ability, Optional<ResourceLocation>> ICON_CACHE = new HashMap<>();

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 public final class ClientPayloadHandlers {
     private ClientPayloadHandlers() {
@@ -50,6 +51,9 @@ public final class ClientPayloadHandlers {
         Set<PassiveAbility> disabledPassives = new HashSet<>();
         payload.disabledPassiveIds().forEach(abilityId ->
                 AbilityRegistry.getPassive(abilityId).ifPresent(disabledPassives::add));
+        Set<Ability> offInAdventureMode = payload.offInAdventureModeIds().stream()
+                .flatMap(abilityId -> AbilityRegistry.ABILITIES.getOptional(abilityId).stream())
+                .collect(Collectors.toSet());
         ActiveAbility selected = payload.selectedId()
                 .flatMap(AbilityRegistry::getActive)
                 .orElse(null);
@@ -57,7 +61,7 @@ public final class ClientPayloadHandlers {
                 .flatMap(abilityId -> AbilityRegistry.getActive(abilityId).stream())
                 .toList();
         targetPlayer.getData(AbilityAttachments.ABILITY_DATA)
-                .replaceSyncedState(grantedLevels, disabledPassives, selected, pinned);
+                .replaceSyncedState(grantedLevels, disabledPassives, offInAdventureMode, selected, pinned);
     }
 
     public static void handleSyncCooldown(SyncCooldownPayload payload, IPayloadContext context) {

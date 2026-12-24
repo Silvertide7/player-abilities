@@ -9,7 +9,6 @@ import net.silvertide.player_abilities.api.AbilityResource;
 import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.AbilityResourcePersistence;
 import net.silvertide.player_abilities.api.ResourceBarSegment;
-import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
@@ -96,15 +95,15 @@ public final class AbilityResources {
         clear(player, getData(player), ability);
     }
 
-    public static void clearOrRefreshAfterPassiveSwitched(ServerPlayer player, PassiveAbility passive) {
+    public static void clearOrRefreshAfterSwitched(ServerPlayer player, Ability ability) {
         AbilityData abilityData = getData(player);
-        int level = holderLevel(abilityData, passive);
-        AbilityResourceState state = abilityData.getResourceState(passive);
-        Optional<AbilityResource> resource = configuredResource(passive, level);
+        int level = holderLevel(abilityData, ability);
+        AbilityResourceState state = abilityData.getResourceState(ability);
+        Optional<AbilityResource> resource = configuredResource(ability, level);
         if (resource.isEmpty()) {
-            clear(player, abilityData, passive);
+            clear(player, abilityData, ability);
         } else if (state != null) {
-            ResourceAttributeModifiers.refresh(player, passive, state, state.getValue(), resource.get().maxValue());
+            ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), resource.get().maxValue());
         }
     }
 
@@ -300,19 +299,15 @@ public final class AbilityResources {
 
     static int activeLevel(Player player, Ability ability) {
         AbilityData abilityData = getData(player);
-        return isSwitchedOffPassive(abilityData, ability) ? 0 : abilityData.getEffectiveLevel(ability);
+        return abilityData.isSwitchedOff(ability) ? 0 : abilityData.getEffectiveLevel(ability);
     }
 
     private static int holderLevel(AbilityData abilityData, Ability ability) {
         int level = abilityData.getEffectiveLevel(ability);
-        if (level == 0 || !isSwitchedOffPassive(abilityData, ability)) {
+        if (level == 0 || !abilityData.isSwitchedOff(ability)) {
             return level;
         }
         return AbilityConfigs.resourcePersistence(ability, level).survivesLogout() ? level : 0;
-    }
-
-    private static boolean isSwitchedOffPassive(AbilityData abilityData, Ability ability) {
-        return ability instanceof PassiveAbility passive && abilityData.isPassiveDisabled(passive);
     }
 
     private static Optional<AbilityResource> configuredResource(Ability ability, int level) {

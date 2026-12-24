@@ -42,6 +42,10 @@ public abstract class Ability {
         return Optional.empty();
     }
 
+    public boolean isDisabledInAdventureMode() {
+        return false;
+    }
+
     public List<AbilityConfig.PmmoGrant> getDefaultPmmoGrants() {
         return List.of();
     }

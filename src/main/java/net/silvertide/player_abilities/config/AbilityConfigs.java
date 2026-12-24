@@ -55,6 +55,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
 
     private static volatile Map<Ability, AbilityConfig> configs = Map.of();
     private static volatile int generation;
+    private static volatile Set<Ability> disabledInAdventureMode = Set.of();
     private static volatile Set<Ability> pendingNewlyDisabled = Set.of();
     private static volatile Set<Ability> pendingNewlyEnabled = Set.of();
     private static volatile Map<Ability, Integer> pendingMaxLevelsBeforeReload = Map.of();
@@ -70,7 +71,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final String RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY = "resource_attribute_grants";
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "max_charges", "kill_requirement", "damage_taken_requirement", "use_ticks",
-            "use_movement", "use_drift_blocks", "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "pmmo_use_requirement", "pmmo_grants",
+            "use_movement", "use_drift_blocks", "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "disabled_in_adventure_mode", "pmmo_use_requirement", "pmmo_grants",
             "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
@@ -125,6 +126,8 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         }
         lastServerDisabled = nowDisabled;
         configs = Map.copyOf(parsed);
+        disabledInAdventureMode = AbilityRegistry.ABILITIES.stream()
+                .filter(AbilityConfigs::isDisabledInAdventureMode).collect(Collectors.toUnmodifiableSet());
         generation++;
         warnUnusableResourceAttributeGrants();
     }
@@ -548,6 +551,24 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
             PlayerAbilities.LOGGER.error("Ability {} threw in isPlayerToggleable; treating it as toggleable",
                     passive.getId(), exception);
             return true;
+        }
+    }
+
+    public static Set<Ability> disabledInAdventureMode() {
+        return disabledInAdventureMode;
+    }
+
+    public static boolean isDisabledInAdventureMode(Ability ability) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.categoryAndSwitching().disabledInAdventureMode().isPresent()) {
+            return config.categoryAndSwitching().disabledInAdventureMode().get();
+        }
+        try {
+            return ability.isDisabledInAdventureMode();
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in isDisabledInAdventureMode; leaving it on in adventure mode",
+                    ability.getId(), exception);
+            return false;
         }
     }
 

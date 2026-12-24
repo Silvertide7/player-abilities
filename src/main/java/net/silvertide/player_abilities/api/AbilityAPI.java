@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.silvertide.player_abilities.PlayerAbilities;
@@ -119,9 +120,9 @@ public final class AbilityAPI {
             refreshChargeLimits(player, abilityData, gated, effectiveAfter);
         }
         if (effectiveBefore == 0 && ability instanceof PassiveAbility passive) {
-            applyStartingStateIfLocked(abilityData, passive);
+            applyStartingState(abilityData, passive);
         }
-        if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
+        if (ability instanceof PassiveAbility passive && !abilityData.isSwitchedOff(passive)) {
             if (effectiveBefore > 0) {
                 deactivatePassive(player, passive, effectiveBefore);
             }
@@ -206,6 +207,10 @@ public final class AbilityAPI {
         int level = abilityData.getEffectiveLevel(ability);
         abilityData.clearPendingUseData();
         Component abilityName = Component.translatable(ability.getDescriptionId());
+        if (abilityData.isOffInAdventureMode(ability)) {
+            player.displayClientMessage(Component.translatable("message.player_abilities.disabled_in_adventure_mode", abilityName), true);
+            return false;
+        }
         refreshChargeLimits(player, abilityData, ability, level);
         if (!player.isCreative() && abilityData.isOnCooldown(ability)) {
             player.displayClientMessage(Component.translatable("message.player_abilities.on_cooldown", abilityName), true);
@@ -263,6 +268,7 @@ public final class AbilityAPI {
     @ApiStatus.Internal
     public static void serverTick(ServerPlayer player) {
         AbilityData abilityData = getData(player);
+        switchAbilitiesForGameMode(player, abilityData);
         if (abilityData.areChargeLimitsStale() || player.tickCount % CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS == 0) {
             refreshChargeLimits(player, abilityData);
             abilityData.clearChargeLimitsStale();
@@ -275,8 +281,58 @@ public final class AbilityAPI {
         AbilityResources.tickDecay(player, abilityData);
     }
 
+    @ApiStatus.Internal
+    public static void loadAbilitiesOffInAdventureMode(ServerPlayer player) {
+        getData(player).setAbilitiesOffInAdventureMode(abilitiesOffInCurrentGameMode(player));
+    }
+
+    private static Set<Ability> abilitiesOffInCurrentGameMode(ServerPlayer player) {
+        return player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
+                ? AbilityConfigs.disabledInAdventureMode() : Set.of();
+    }
+
+    private static void switchAbilitiesForGameMode(ServerPlayer player, AbilityData abilityData) {
+        Set<Ability> offNow = abilitiesOffInCurrentGameMode(player);
+        if (offNow.equals(abilityData.getAbilitiesOffInAdventureMode())) {
+            return;
+        }
+        Set<Ability> offBefore = Set.copyOf(abilityData.getAbilitiesOffInAdventureMode());
+        for (Ability ability : offBefore) {
+            if (!offNow.contains(ability)) {
+                switchAbilityForGameMode(player, abilityData, ability, false);
+            }
+        }
+        for (Ability ability : offNow) {
+            if (!offBefore.contains(ability)) {
+                switchAbilityForGameMode(player, abilityData, ability, true);
+            }
+        }
+        AbilitySync.syncAbilities(player);
+    }
+
+    private static void switchAbilityForGameMode(ServerPlayer player, AbilityData abilityData, Ability ability,
+                                                 boolean isOff) {
+        abilityData.setOffInAdventureMode(ability, isOff);
+        int level = abilityData.getEffectiveLevel(ability);
+        if (level == 0) {
+            return;
+        }
+        if (isOff) {
+            hideIndicator(player, ability);
+        }
+        if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
+            if (isOff) {
+                deactivatePassive(player, passive, level);
+            } else {
+                activatePassive(player, passive, level);
+            }
+        }
+        AbilityResources.clearOrRefreshAfterSwitched(player, ability);
+        AbilityResources.refreshGrantsReadingOtherResources(player, ability);
+    }
+
     private static void announceReadyIfUsable(ServerPlayer player, AbilityData abilityData, GatedAbility ability) {
-        if (ability instanceof TriggeredAbility<?> && abilityData.isGranted(ability)
+        if (ability instanceof TriggeredAbility<?> && abilityData.isGranted(ability) && !abilityData.isOffInAdventureMode(ability)
                 && !abilityData.isOnCooldown(ability) && !abilityData.hasUnmetRequirements(ability)) {
             AbilitySync.syncAbilityReady(player, ability);
         }
@@ -289,6 +345,10 @@ public final class AbilityAPI {
         }
         ActiveUse use = activeUse.get();
         ActiveAbility ability = use.getAbility();
+        if (abilityData.isOffInAdventureMode(ability)) {
+            cancelUse(player);
+            return;
+        }
         if (ability.isInterruptedByDamage()) {
             if (player.hurtTime > use.getLastHurtTime()) {
                 cancelUse(player);
@@ -492,8 +552,11 @@ public final class AbilityAPI {
     }
 
     private static void startEffect(ServerPlayer player, Ability ability, int level, int durationTicks) {
-        turnOffRestOfExclusiveGroup(player, ability);
         AbilityData abilityData = getData(player);
+        if (abilityData.isOffInAdventureMode(ability)) {
+            return;
+        }
+        turnOffRestOfExclusiveGroup(player, ability);
         Optional<ActiveEffect> existing = abilityData.getEffect(ability);
         ActiveEffect replacement = new ActiveEffect(level, durationTicks, durationTicks);
         if (existing.isPresent() && existing.get().getLevel() == level) {
@@ -554,8 +617,9 @@ public final class AbilityAPI {
 
     @ApiStatus.Internal
     public static void restartActiveEffects(ServerPlayer player) {
-        Map.copyOf(getData(player).getActiveEffects()).forEach((ability, effect) -> {
-            if (AbilityConfigs.isEnabled(ability)) {
+        AbilityData abilityData = getData(player);
+        Map.copyOf(abilityData.getActiveEffects()).forEach((ability, effect) -> {
+            if (AbilityConfigs.isEnabled(ability) && !abilityData.isOffInAdventureMode(ability)) {
                 runHook(ability, "onEffectStart", () -> ability.onEffectStart(player, effect.getLevel()));
             }
         });
@@ -569,7 +633,7 @@ public final class AbilityAPI {
         for (Map.Entry<Ability, ActiveEffect> entry : List.copyOf(abilityData.getActiveEffects().entrySet())) {
             Ability ability = entry.getKey();
             ActiveEffect effect = entry.getValue();
-            if (!AbilityConfigs.isEnabled(ability)) {
+            if (!AbilityConfigs.isEnabled(ability) || abilityData.isOffInAdventureMode(ability)) {
                 removeEffect(player, ability);
                 continue;
             }
@@ -619,9 +683,7 @@ public final class AbilityAPI {
 
     public static void showIndicator(ServerPlayer player, Ability ability) {
         AbilityData abilityData = getData(player);
-        boolean isTurnedOffPassive = ability instanceof PassiveAbility passive
-                && abilityData.isPassiveDisabled(passive);
-        if (abilityData.isGranted(ability) && !isTurnedOffPassive && abilityData.showIndicator(ability)) {
+        if (abilityData.isGranted(ability) && !abilityData.isSwitchedOff(ability) && abilityData.showIndicator(ability)) {
             AbilitySync.syncIndicators(player);
         }
     }
@@ -643,7 +705,7 @@ public final class AbilityAPI {
     public static <T> boolean trigger(ServerPlayer player, TriggeredAbility<T> ability, @Nullable T context) {
         AbilityData abilityData = getData(player);
         int level = abilityData.getEffectiveLevel(ability);
-        if (level == 0) {
+        if (level == 0 || abilityData.isOffInAdventureMode(ability)) {
             return false;
         }
         refreshChargeLimits(player, abilityData, ability, level);
@@ -741,7 +803,7 @@ public final class AbilityAPI {
             if (abilityData.getEffect(ability).isPresent()) {
                 removeEffect(player, ability);
             }
-            if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
+            if (ability instanceof PassiveAbility passive && !abilityData.isSwitchedOff(passive)) {
                 deactivatePassive(player, passive, levelBeforeReload);
             }
             AbilityResources.clear(player, ability);
@@ -753,8 +815,8 @@ public final class AbilityAPI {
                 continue;
             }
             if (ability instanceof PassiveAbility passive) {
-                applyStartingStateIfLocked(abilityData, passive);
-                if (!abilityData.isPassiveDisabled(passive)) {
+                applyStartingState(abilityData, passive);
+                if (!abilityData.isSwitchedOff(passive)) {
                     activatePassive(player, passive, level);
                 }
             }
@@ -773,7 +835,7 @@ public final class AbilityAPI {
             if (abilityData.getActiveUse().filter(use -> use.getAbility().equals(ability)).isPresent()) {
                 cancelUse(player);
             }
-            if (ability instanceof PassiveAbility passive && !abilityData.isPassiveDisabled(passive)) {
+            if (ability instanceof PassiveAbility passive && !abilityData.isSwitchedOff(passive)) {
                 deactivatePassive(player, passive, levelBeforeReload);
                 activatePassive(player, passive, levelNow);
             }
@@ -787,28 +849,36 @@ public final class AbilityAPI {
         NeoForge.EVENT_BUS.post(new AbilityLevelChangedEvent(player, ability, oldLevel, newLevel));
     }
 
+    public static boolean isSwitchedOff(Player player, Ability ability) {
+        return getData(player).isSwitchedOff(ability);
+    }
+
     public static boolean isPassiveEnabled(Player player, PassiveAbility passive) {
-        return !getData(player).isPassiveDisabled(passive);
+        return !isSwitchedOff(player, passive);
     }
 
     public static int getPassiveLevel(Player player, PassiveAbility passive) {
         AbilityData abilityData = getData(player);
-        return abilityData.isPassiveDisabled(passive) ? 0 : abilityData.getEffectiveLevel(passive);
+        return abilityData.isSwitchedOff(passive) ? 0 : abilityData.getEffectiveLevel(passive);
     }
 
     public static boolean setPassiveEnabled(ServerPlayer player, PassiveAbility passive, boolean enabled) {
         AbilityData abilityData = getData(player);
+        boolean isOffInAdventureMode = abilityData.isOffInAdventureMode(passive);
+        if (enabled && isOffInAdventureMode) {
+            return false;
+        }
         if (!abilityData.setPassiveDisabled(passive, !enabled)) {
             return false;
         }
         int level = abilityData.getEffectiveLevel(passive);
-        if (level > 0) {
+        if (level > 0 && !isOffInAdventureMode) {
             if (enabled) {
                 activatePassive(player, passive, level);
             } else {
                 deactivatePassive(player, passive, level);
             }
-            AbilityResources.clearOrRefreshAfterPassiveSwitched(player, passive);
+            AbilityResources.clearOrRefreshAfterSwitched(player, passive);
             AbilityResources.refreshGrantsReadingOtherResources(player, passive);
         }
         AbilitySync.syncAbilities(player);
@@ -818,7 +888,7 @@ public final class AbilityAPI {
     @ApiStatus.Internal
     public static void activatePassive(ServerPlayer player, PassiveAbility passive, int level) {
         turnOffRestOfExclusiveGroup(player, passive);
-        if (getData(player).isPassiveDisabled(passive)) {
+        if (getData(player).isSwitchedOff(passive)) {
             return;
         }
         removeAttributeGrants(player, passive);
@@ -842,9 +912,11 @@ public final class AbilityAPI {
         }
     }
 
-    private static void applyStartingStateIfLocked(AbilityData abilityData, PassiveAbility passive) {
+    private static void applyStartingState(AbilityData abilityData, PassiveAbility passive) {
         if (!AbilityConfigs.playerToggleable(passive)) {
             abilityData.setPassiveDisabled(passive, isAnotherExclusiveGroupMemberOn(abilityData, passive));
+        } else if (abilityData.isOffInAdventureMode(passive) && isAnotherExclusiveGroupMemberOn(abilityData, passive)) {
+            abilityData.setPassiveDisabled(passive, true);
         }
     }
 

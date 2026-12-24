@@ -192,7 +192,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         if (!widgetVisible) {
             if (showBareIcon) {
                 renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
-                renderCooldownShade(guiGraphics, abilityData.getCooldown(ability), cellX, cellY, CELL_SIZE);
+                renderUnavailableShade(guiGraphics, abilityData, ability, cellX, cellY, CELL_SIZE);
                 renderChargeCount(guiGraphics, minecraft, abilityData, ability, cellX, cellY, CELL_SIZE);
             }
             return;
@@ -251,8 +251,13 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
                 cellX + (CELL_SIZE - ICON_SIZE) / 2, cellY + (CELL_SIZE - ICON_SIZE) / 2, ICON_SIZE);
     }
 
-    private void renderCooldownShade(GuiGraphics guiGraphics, Optional<Cooldown> cooldown, int cellX, int cellY, int cellSize) {
-        cooldown.ifPresent(activeCooldown -> {
+    private void renderUnavailableShade(GuiGraphics guiGraphics, AbilityData abilityData, ActiveAbility ability,
+                                        int cellX, int cellY, int cellSize) {
+        if (abilityData.isOffInAdventureMode(ability)) {
+            guiGraphics.fill(cellX, cellY, cellX + cellSize, cellY + cellSize, COOLDOWN_OVERLAY);
+            return;
+        }
+        abilityData.getCooldown(ability).ifPresent(activeCooldown -> {
             float remainingFraction = activeCooldown.totalTicks() <= 0 ? 0.0f
                     : (float) activeCooldown.remainingTicks() / activeCooldown.totalTicks();
             if (activeCooldown.hasChargeAvailable()) {
@@ -339,7 +344,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         int iconInset = (QUICK_CAST_CELL_SIZE - QUICK_CAST_ICON_SIZE) / 2;
         AbilityIcons.render(guiGraphics, minecraft.font, cell.ability(), cellX + iconInset, cellY + iconInset, QUICK_CAST_ICON_SIZE);
         Optional<Cooldown> cooldown = abilityData.getCooldown(cell.ability());
-        renderCooldownShade(guiGraphics, cooldown, cellX, cellY, QUICK_CAST_CELL_SIZE);
+        renderUnavailableShade(guiGraphics, abilityData, cell.ability(), cellX, cellY, QUICK_CAST_CELL_SIZE);
         renderChargeCount(guiGraphics, minecraft, abilityData, cell.ability(), cellX, cellY,
                 QUICK_CAST_CELL_SIZE);
         guiGraphics.pose().pushPose();
@@ -369,7 +374,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
                                     ActiveAbility ability, int cellX, int cellY, boolean rightSide) {
         renderIconCell(guiGraphics, minecraft, ability, cellX, cellY);
         Optional<Cooldown> cooldown = abilityData.getCooldown(ability);
-        renderCooldownShade(guiGraphics, cooldown, cellX, cellY, CELL_SIZE);
+        renderUnavailableShade(guiGraphics, abilityData, ability, cellX, cellY, CELL_SIZE);
         renderChargeCount(guiGraphics, minecraft, abilityData, ability, cellX, cellY, CELL_SIZE);
         int textAnchorX = rightSide ? cellX - 4 : cellX + CELL_SIZE + 4;
         String requirementsText = requirementsText(abilityData, ability);
@@ -378,7 +383,9 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         guiGraphics.pose().scale(TEXT_SCALE, TEXT_SCALE, 1.0f);
         drawAligned(guiGraphics, minecraft,
                 AbilityIcons.nameWithLevel(ability, abilityData.getEffectiveLevel(ability)), 0, TEXT_PRIMARY, rightSide);
-        if (cooldown.isPresent()) {
+        if (abilityData.isOffInAdventureMode(ability)) {
+            drawAligned(guiGraphics, minecraft, AbilityIcons.DISABLED, STATUS_LINE_OFFSET, TEXT_MUTED, rightSide);
+        } else if (cooldown.isPresent()) {
             drawAligned(guiGraphics, minecraft, statusLine(cooldownText(cooldown.get()), requirementsText),
                     STATUS_LINE_OFFSET, TEXT_MUTED, rightSide);
         } else if (!requirementsText.isEmpty()) {

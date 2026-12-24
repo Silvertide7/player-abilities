@@ -98,6 +98,20 @@ public final class DevAbilities {
                     new ThrowingHooksAbility());
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "recording_trigger"),
                     new RecordingTriggerAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "survival_hide"), new AdventureModePassiveAbility(true));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "everyday_hide"), new AdventureModePassiveAbility(false));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "survival_focus"), new SurvivalFocusAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "survival_reflex"), new SurvivalReflexAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "unrestricted_hide"),
+                    new AdventureModePassiveAbility(true));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "linked_toggle_a"),
+                    new LinkedPassiveAbility("linked_toggle_b", false));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "linked_toggle_b"),
+                    new LinkedPassiveAbility("linked_toggle_a", false));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "linked_revoke_a"),
+                    new LinkedPassiveAbility("linked_revoke_b", true));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "linked_revoke_b"),
+                    new LinkedPassiveAbility("linked_revoke_a", true));
             registerWheelTest(helper, "backstab", "rogue", AbilityUseType.INSTANT, 0, 60);
             registerWheelTest(helper, "shadowstep", "rogue", AbilityUseType.INSTANT, 0, 200);
             registerWheelTest(helper, "smoke_bomb", "rogue", AbilityUseType.CHARGED, 30, 300);

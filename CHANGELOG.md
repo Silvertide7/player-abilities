@@ -1,1 +1,3 @@
-- HUD messages in a bottom corner now always sit above the hotbar, health, armor, food and air bars, instead of overlapping the hotbar when no other ability HUD is showing.
+- Abilities can now be switched off in adventure mode. Set `"disabled_in_adventure_mode": true` in an ability's datapack config, or override `isDisabledInAdventureMode()` in code. In adventure mode the player keeps the ability, but it can't be cast, won't trigger, and passives are off. It comes back when they leave adventure mode, and cooldowns are kept.
+- The Ability Book shows which abilities are disabled in adventure mode, and the HUD and ability wheel show them as unavailable while you are in it.
+- Added `AbilityAPI.isSwitchedOff(player, ability)`, so other mods can tell whether an ability is currently off.

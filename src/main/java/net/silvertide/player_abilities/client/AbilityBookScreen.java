@@ -241,7 +241,12 @@ public final class AbilityBookScreen extends Screen {
         lines.add(Component.translatable(AbilityBookItem.kindTranslationKey(ability)).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
         lines.add(Component.literal(AbilityIcons.categoryLabel(AbilityConfigs.category(ability)))
                 .withStyle(ChatFormatting.AQUA).getVisualOrderText());
-        if (ability instanceof PassiveAbility passive) {
+        if (AbilityConfigs.isDisabledInAdventureMode(ability)) {
+            lines.add(Component.translatable("gui.player_abilities.tooltip_disabled_in_adventure_mode")
+                    .withStyle(abilityData.isOffInAdventureMode(ability) ? ChatFormatting.RED : ChatFormatting.DARK_GRAY)
+                    .getVisualOrderText());
+        }
+        if (ability instanceof PassiveAbility passive && !abilityData.isOffInAdventureMode(passive)) {
             lines.add(Component.translatable(AbilityConfigs.playerToggleable(passive)
                             ? "gui.player_abilities.tooltip_toggle_hint" : "gui.player_abilities.tooltip_not_toggleable")
                     .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
@@ -317,18 +322,24 @@ public final class AbilityBookScreen extends Screen {
         guiGraphics.drawString(font, AbilityIcons.nameWithLevel(entry.ability(), entry.level()), textX, rowY + 4, TEXT_PRIMARY);
         if (entry.ability() instanceof GatedAbility gated) {
             String status = statusText(gated, entry.level());
-            if (status.isEmpty()) {
+            if (abilityData.isOffInAdventureMode(gated)) {
+                guiGraphics.drawString(font, AbilityIcons.DISABLED, rowRight - font.width(AbilityIcons.DISABLED), rowY + 4, TEXT_MUTED);
+            } else if (status.isEmpty()) {
                 guiGraphics.drawString(font, AbilityIcons.READY, rowRight - font.width(AbilityIcons.READY), rowY + 4, TEXT_MUTED);
             } else {
                 guiGraphics.drawString(font, status, rowRight - font.width(status), rowY + 4, STATUS_PENDING);
             }
         } else if (entry.ability() instanceof PassiveAbility passive) {
-            renderToggle(guiGraphics, passive, rowRight, rowY, hovered && AbilityConfigs.playerToggleable(passive));
+            renderToggle(guiGraphics, passive, rowRight, rowY, hovered && canToggleByHand(passive));
         }
     }
 
+    private boolean canToggleByHand(PassiveAbility passive) {
+        return AbilityConfigs.playerToggleable(passive) && !abilityData.isOffInAdventureMode(passive);
+    }
+
     private void renderToggle(GuiGraphics guiGraphics, PassiveAbility passive, int rowRight, int rowY, boolean hovered) {
-        boolean on = !abilityData.isPassiveDisabled(passive);
+        boolean on = !abilityData.isSwitchedOff(passive);
         Component label = on ? PASSIVE_ON : PASSIVE_OFF;
         int inflate = hovered ? TOGGLE_HOVER_INFLATE : 0;
         int pillRight = rowRight + inflate;
@@ -385,7 +396,7 @@ public final class AbilityBookScreen extends Screen {
     @Override
     public boolean mouseClicked(double mouseX, double mouseY, int button) {
         if (button == 0 && lastTooltipEntry != null && lastTooltipEntry.ability() instanceof PassiveAbility passive
-                && AbilityConfigs.playerToggleable(passive)) {
+                && canToggleByHand(passive)) {
             AbilityClientAPI.togglePassive(passive);
             return true;
         }

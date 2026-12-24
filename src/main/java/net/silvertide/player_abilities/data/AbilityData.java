@@ -73,6 +73,8 @@ public class AbilityData {
     private final Map<GatedAbility, RequirementProgress> requirementProgress = new HashMap<>();
     private final Map<GatedAbility, RequirementProgress> requirementProgressView = Collections.unmodifiableMap(requirementProgress);
     private final Set<PassiveAbility> disabledPassives = new HashSet<>();
+    private final Set<Ability> abilitiesOffInAdventureMode = new HashSet<>();
+    private final Set<Ability> abilitiesOffInAdventureModeView = Collections.unmodifiableSet(abilitiesOffInAdventureMode);
     private final Set<Ability> shownIndicators = new LinkedHashSet<>();
     private final Set<Ability> shownIndicatorsView = Collections.unmodifiableSet(shownIndicators);
     private final List<ActiveAbility> pinned = new ArrayList<>();
@@ -183,6 +185,31 @@ public class AbilityData {
 
     public boolean setPassiveDisabled(PassiveAbility passive, boolean disabled) {
         return disabled ? disabledPassives.add(passive) : disabledPassives.remove(passive);
+    }
+
+    public Set<Ability> getAbilitiesOffInAdventureMode() {
+        return abilitiesOffInAdventureModeView;
+    }
+
+    public void setAbilitiesOffInAdventureMode(Set<Ability> abilities) {
+        abilitiesOffInAdventureMode.clear();
+        abilitiesOffInAdventureMode.addAll(abilities);
+    }
+
+    public void setOffInAdventureMode(Ability ability, boolean off) {
+        if (off) {
+            abilitiesOffInAdventureMode.add(ability);
+        } else {
+            abilitiesOffInAdventureMode.remove(ability);
+        }
+    }
+
+    public boolean isOffInAdventureMode(Ability ability) {
+        return abilitiesOffInAdventureMode.contains(ability);
+    }
+
+    public boolean isSwitchedOff(Ability ability) {
+        return isOffInAdventureMode(ability) || ability instanceof PassiveAbility passive && isPassiveDisabled(passive);
     }
 
     public Set<PassiveAbility> getDisabledPassives() {
@@ -639,6 +666,7 @@ public class AbilityData {
     }
 
     public void replaceSyncedState(Map<Ability, Integer> grantedLevels, Set<PassiveAbility> newDisabledPassives,
+                                   Set<Ability> newAbilitiesOffInAdventureMode,
                                    @Nullable ActiveAbility newSelected, List<ActiveAbility> newPinned) {
         invalidateGrantCaches();
         grants.clear();
@@ -647,6 +675,7 @@ public class AbilityData {
         }
         disabledPassives.clear();
         disabledPassives.addAll(newDisabledPassives);
+        setAbilitiesOffInAdventureMode(newAbilitiesOffInAdventureMode);
         selected = newSelected;
         pinned.clear();
         pinned.addAll(newPinned);

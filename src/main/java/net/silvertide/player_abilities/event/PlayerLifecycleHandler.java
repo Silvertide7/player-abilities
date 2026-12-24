@@ -37,6 +37,7 @@ public final class PlayerLifecycleHandler {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             UseMovementModifiers.remove(serverPlayer);
+            AbilityAPI.loadAbilitiesOffInAdventureMode(serverPlayer);
             reapplyPassives(serverPlayer);
             AbilityResources.restoreKeptAfterLoad(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);
@@ -62,6 +63,7 @@ public final class PlayerLifecycleHandler {
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+            AbilityAPI.loadAbilitiesOffInAdventureMode(serverPlayer);
             reapplyPassives(serverPlayer);
             AbilityResources.restoreKeptAfterLoad(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);

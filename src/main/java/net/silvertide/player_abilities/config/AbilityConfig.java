@@ -85,11 +85,13 @@ public record AbilityConfig(Optional<Boolean> enabled,
     }
 
     public record CategoryAndSwitchingConfig(Optional<ResourceLocation> category, Optional<ResourceLocation> exclusiveGroup,
-                                             Optional<Boolean> playerToggleable) {
+                                             Optional<Boolean> playerToggleable,
+                                             Optional<Boolean> disabledInAdventureMode) {
         public static final MapCodec<CategoryAndSwitchingConfig> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 ResourceLocation.CODEC.optionalFieldOf("category").forGetter(CategoryAndSwitchingConfig::category),
                 ResourceLocation.CODEC.optionalFieldOf("exclusive_group").forGetter(CategoryAndSwitchingConfig::exclusiveGroup),
-                Codec.BOOL.optionalFieldOf("player_toggleable").forGetter(CategoryAndSwitchingConfig::playerToggleable)
+                Codec.BOOL.optionalFieldOf("player_toggleable").forGetter(CategoryAndSwitchingConfig::playerToggleable),
+                Codec.BOOL.optionalFieldOf("disabled_in_adventure_mode").forGetter(CategoryAndSwitchingConfig::disabledInAdventureMode)
         ).apply(instance, CategoryAndSwitchingConfig::new));
     }
 

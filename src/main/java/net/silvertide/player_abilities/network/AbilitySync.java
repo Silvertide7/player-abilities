@@ -106,7 +106,9 @@ public final class AbilitySync {
                 .collect(Collectors.toMap(entry -> entry.getKey().getId(), Map.Entry::getValue));
         Set<ResourceLocation> disabledPassiveIds = abilityData.getDisabledPassives().stream()
                 .map(Ability::getId).collect(Collectors.toSet());
-        return new SyncAbilitiesPayload(player.getId(), grantedLevels, disabledPassiveIds,
+        Set<ResourceLocation> offInAdventureModeIds = abilityData.getAbilitiesOffInAdventureMode().stream()
+                .filter(abilityData::isGranted).map(Ability::getId).collect(Collectors.toSet());
+        return new SyncAbilitiesPayload(player.getId(), grantedLevels, disabledPassiveIds, offInAdventureModeIds,
                 abilityData.getSelected().map(Ability::getId),
                 abilityData.getPinned().stream().map(Ability::getId).toList());
     }
