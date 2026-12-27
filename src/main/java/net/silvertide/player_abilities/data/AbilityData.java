@@ -73,8 +73,9 @@ public class AbilityData {
     private final Map<GatedAbility, RequirementProgress> requirementProgress = new HashMap<>();
     private final Map<GatedAbility, RequirementProgress> requirementProgressView = Collections.unmodifiableMap(requirementProgress);
     private final Set<PassiveAbility> disabledPassives = new HashSet<>();
-    private final Set<Ability> abilitiesOffInAdventureMode = new HashSet<>();
-    private final Set<Ability> abilitiesOffInAdventureModeView = Collections.unmodifiableSet(abilitiesOffInAdventureMode);
+    private final Set<Ability> abilitiesOffHere = new HashSet<>();
+    private final Set<Ability> abilitiesOffHereView = Collections.unmodifiableSet(abilitiesOffHere);
+    private boolean isRestrictedByAStructure;
     private final Set<Ability> shownIndicators = new LinkedHashSet<>();
     private final Set<Ability> shownIndicatorsView = Collections.unmodifiableSet(shownIndicators);
     private final List<ActiveAbility> pinned = new ArrayList<>();
@@ -187,29 +188,37 @@ public class AbilityData {
         return disabled ? disabledPassives.add(passive) : disabledPassives.remove(passive);
     }
 
-    public Set<Ability> getAbilitiesOffInAdventureMode() {
-        return abilitiesOffInAdventureModeView;
+    public boolean isRestrictedByAStructure() {
+        return isRestrictedByAStructure;
     }
 
-    public void setAbilitiesOffInAdventureMode(Set<Ability> abilities) {
-        abilitiesOffInAdventureMode.clear();
-        abilitiesOffInAdventureMode.addAll(abilities);
+    public void setRestrictedByAStructure(boolean isRestrictedByAStructure) {
+        this.isRestrictedByAStructure = isRestrictedByAStructure;
     }
 
-    public void setOffInAdventureMode(Ability ability, boolean off) {
+    public Set<Ability> getAbilitiesOffHere() {
+        return abilitiesOffHereView;
+    }
+
+    public void setAbilitiesOffHere(Set<Ability> abilities) {
+        abilitiesOffHere.clear();
+        abilitiesOffHere.addAll(abilities);
+    }
+
+    public void setOffHere(Ability ability, boolean off) {
         if (off) {
-            abilitiesOffInAdventureMode.add(ability);
+            abilitiesOffHere.add(ability);
         } else {
-            abilitiesOffInAdventureMode.remove(ability);
+            abilitiesOffHere.remove(ability);
         }
     }
 
-    public boolean isOffInAdventureMode(Ability ability) {
-        return abilitiesOffInAdventureMode.contains(ability);
+    public boolean isOffHere(Ability ability) {
+        return abilitiesOffHere.contains(ability);
     }
 
     public boolean isSwitchedOff(Ability ability) {
-        return isOffInAdventureMode(ability) || ability instanceof PassiveAbility passive && isPassiveDisabled(passive);
+        return isOffHere(ability) || ability instanceof PassiveAbility passive && isPassiveDisabled(passive);
     }
 
     public Set<PassiveAbility> getDisabledPassives() {
@@ -470,9 +479,8 @@ public class AbilityData {
         return Optional.ofNullable(activeUse);
     }
 
-    public void startUse(ActiveAbility ability, int level, int totalTicks, @Nullable Vec3 startPosition, int hurtTimeBaseline) {
+    public void startUse(ActiveAbility ability, int level, int totalTicks, @Nullable Vec3 startPosition) {
         activeUse = new ActiveUse(ability, level, totalTicks, startPosition);
-        activeUse.setLastHurtTime(hurtTimeBaseline);
         if (pendingUseData != null) {
             activeUse.setUseData(pendingUseData);
             pendingUseData = null;
@@ -500,9 +508,15 @@ public class AbilityData {
         }
     }
 
-    public void recordUseHurtBaseline(int hurtTime) {
+    public void markUseHurtByInterruptingDamage() {
         if (activeUse != null) {
-            activeUse.setLastHurtTime(hurtTime);
+            activeUse.markHurtByInterruptingDamage();
+        }
+    }
+
+    public void recordAnimationShownDuringUse(@Nullable ResourceLocation animationId) {
+        if (activeUse != null) {
+            activeUse.setAnimationId(activeUse.isCompleting() ? null : animationId);
         }
     }
 
@@ -666,7 +680,7 @@ public class AbilityData {
     }
 
     public void replaceSyncedState(Map<Ability, Integer> grantedLevels, Set<PassiveAbility> newDisabledPassives,
-                                   Set<Ability> newAbilitiesOffInAdventureMode,
+                                   Set<Ability> newAbilitiesOffHere,
                                    @Nullable ActiveAbility newSelected, List<ActiveAbility> newPinned) {
         invalidateGrantCaches();
         grants.clear();
@@ -675,7 +689,7 @@ public class AbilityData {
         }
         disabledPassives.clear();
         disabledPassives.addAll(newDisabledPassives);
-        setAbilitiesOffInAdventureMode(newAbilitiesOffInAdventureMode);
+        setAbilitiesOffHere(newAbilitiesOffHere);
         selected = newSelected;
         pinned.clear();
         pinned.addAll(newPinned);

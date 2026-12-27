@@ -33,6 +33,22 @@ repositories {
         url 'https://cursemaven.com'
         content { includeGroup 'curse.maven' }
     }
+    maven {
+        url = "https://code.redspace.io/releases"
+        content { includeGroup 'io.redspace' }
+    }
+    maven {
+        url = "https://dl.cloudsmith.io/public/geckolib3/geckolib/maven/"
+        content { includeGroup 'software.bernie.geckolib' }
+    }
+    maven {
+        url = "https://maven.theillusivec4.top"
+        content { includeGroup 'top.theillusivec4.curios' }
+    }
+    maven {
+        url = "https://maven.kosmx.dev/"
+        content { includeGroup 'dev.kosmx.player-anim' }
+    }
 }
 
 base {
@@ -143,6 +159,17 @@ dependencies {
     compileOnly "curse.maven:puffish-skills-835091:${pufferfish_version}"
     localRuntime "curse.maven:puffish-skills-835091:${pufferfish_version}"
 
+    compileOnly "curse.maven:structure-shield-1269461:${structure_shield_version}"
+    localRuntime "curse.maven:structure-shield-1269461:${structure_shield_version}"
+
+    compileOnly "io.redspace:irons_spellbooks:${irons_spells_version}"
+    localRuntime "io.redspace:irons_spellbooks:${irons_spells_version}"
+    localRuntime "io.redspace:irons_lib:${irons_lib_version}"
+    localRuntime "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
+    compileOnly "dev.kosmx.player-anim:player-animation-lib-forge:${player_animator_version}"
+    localRuntime "dev.kosmx.player-anim:player-animation-lib-forge:${player_animator_version}"
+    localRuntime "top.theillusivec4.curios:curios-neoforge:${curios_version}+${minecraft_version}"
+
     localRuntime "curse.maven:player-abilities-reverie-1600429:${pa_reverie_version}"
 }
 
@@ -156,6 +183,8 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             loader_version_range   : loader_version_range,
             pmmo_version_range     : pmmo_version_range,
             puffish_skills_version_range: puffish_skills_version_range,
+            irons_spellbooks_version_range: irons_spellbooks_version_range,
+            structure_shield_version_range: structure_shield_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,
             mod_license            : mod_license,

@@ -1,5 +1,6 @@
 package net.silvertide.player_abilities.network;
 
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
@@ -16,6 +17,7 @@ import net.silvertide.player_abilities.api.shield.Shield;
 import net.silvertide.player_abilities.api.shield.ShieldRegistry;
 import net.silvertide.player_abilities.client.AbilityNotifications;
 import net.silvertide.player_abilities.client.SelectionVisuals;
+import net.silvertide.player_abilities.compat.player_animator.PlayerAnimatorCompat;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.ActiveAura;
@@ -51,7 +53,7 @@ public final class ClientPayloadHandlers {
         Set<PassiveAbility> disabledPassives = new HashSet<>();
         payload.disabledPassiveIds().forEach(abilityId ->
                 AbilityRegistry.getPassive(abilityId).ifPresent(disabledPassives::add));
-        Set<Ability> offInAdventureMode = payload.offInAdventureModeIds().stream()
+        Set<Ability> offHere = payload.offHereIds().stream()
                 .flatMap(abilityId -> AbilityRegistry.ABILITIES.getOptional(abilityId).stream())
                 .collect(Collectors.toSet());
         ActiveAbility selected = payload.selectedId()
@@ -61,7 +63,7 @@ public final class ClientPayloadHandlers {
                 .flatMap(abilityId -> AbilityRegistry.getActive(abilityId).stream())
                 .toList();
         targetPlayer.getData(AbilityAttachments.ABILITY_DATA)
-                .replaceSyncedState(grantedLevels, disabledPassives, offInAdventureMode, selected, pinned);
+                .replaceSyncedState(grantedLevels, disabledPassives, offHere, selected, pinned);
     }
 
     public static void handleSyncCooldown(SyncCooldownPayload payload, IPayloadContext context) {
@@ -199,11 +201,17 @@ public final class ClientPayloadHandlers {
         SelectionVisuals.replaceSynced(payload.selections());
     }
 
+    public static void handleSyncAnimation(SyncAnimationPayload payload, IPayloadContext context) {
+        Entity abilityUser = context.player().level().getEntity(payload.playerEntityId());
+        payload.animationId().ifPresentOrElse(animationId -> PlayerAnimatorCompat.playAnimation(abilityUser, animationId),
+                () -> PlayerAnimatorCompat.stopAnimation(abilityUser));
+    }
+
     public static void handleSyncUseState(SyncUseStatePayload payload, IPayloadContext context) {
         var abilityData = context.player().getData(AbilityAttachments.ABILITY_DATA);
         Optional<ActiveAbility> usingAbility = payload.usingAbilityId().flatMap(AbilityRegistry::getActive);
         if (usingAbility.isPresent()) {
-            abilityData.startUse(usingAbility.get(), payload.level(), payload.totalTicks(), null, 0);
+            abilityData.startUse(usingAbility.get(), payload.level(), payload.totalTicks(), null);
         } else {
             abilityData.clearUse();
         }

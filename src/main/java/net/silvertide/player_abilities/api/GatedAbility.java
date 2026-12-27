@@ -37,6 +37,10 @@ public abstract class GatedAbility extends Ability {
         return Optional.empty();
     }
 
+    public int getManaCost(int level) {
+        return 0;
+    }
+
     public int getEffectDurationTicks(int level) {
         return 0;
     }

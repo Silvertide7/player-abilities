@@ -17,6 +17,8 @@ import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.api.GatedAbility;
 import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.api.TriggeredAbility;
+import net.silvertide.player_abilities.compat.irons_spellbooks.IronsSpellbooksCompat;
+import net.silvertide.player_abilities.compat.structure_shield.StructureShieldCompat;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
@@ -241,12 +243,16 @@ public final class AbilityBookScreen extends Screen {
         lines.add(Component.translatable(AbilityBookItem.kindTranslationKey(ability)).withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
         lines.add(Component.literal(AbilityIcons.categoryLabel(AbilityConfigs.category(ability)))
                 .withStyle(ChatFormatting.AQUA).getVisualOrderText());
+        ChatFormatting restrictionStyle = abilityData.isOffHere(ability) ? ChatFormatting.RED : ChatFormatting.DARK_GRAY;
         if (AbilityConfigs.isDisabledInAdventureMode(ability)) {
             lines.add(Component.translatable("gui.player_abilities.tooltip_disabled_in_adventure_mode")
-                    .withStyle(abilityData.isOffInAdventureMode(ability) ? ChatFormatting.RED : ChatFormatting.DARK_GRAY)
-                    .getVisualOrderText());
+                    .withStyle(restrictionStyle).getVisualOrderText());
         }
-        if (ability instanceof PassiveAbility passive && !abilityData.isOffInAdventureMode(passive)) {
+        if (AbilityConfigs.isDisabledInProtectedStructures(ability) && StructureShieldCompat.isLoaded()) {
+            lines.add(Component.translatable("gui.player_abilities.tooltip_disabled_in_protected_structures")
+                    .withStyle(restrictionStyle).getVisualOrderText());
+        }
+        if (ability instanceof PassiveAbility passive && !abilityData.isOffHere(passive)) {
             lines.add(Component.translatable(AbilityConfigs.playerToggleable(passive)
                             ? "gui.player_abilities.tooltip_toggle_hint" : "gui.player_abilities.tooltip_not_toggleable")
                     .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
@@ -276,6 +282,11 @@ public final class AbilityBookScreen extends Screen {
                         .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
             }
             AbilityConfigs.resourceCost(gated, level).ifPresent(cost -> addResourceCostLines(lines, cost));
+            int manaCost = AbilityConfigs.manaCost(gated, level);
+            if (manaCost > 0 && IronsSpellbooksCompat.isLoaded()) {
+                lines.add(Component.translatable("gui.player_abilities.tooltip_mana_cost", manaCost)
+                        .withStyle(ChatFormatting.DARK_GRAY).getVisualOrderText());
+            }
         }
         return lines;
     }
@@ -322,7 +333,7 @@ public final class AbilityBookScreen extends Screen {
         guiGraphics.drawString(font, AbilityIcons.nameWithLevel(entry.ability(), entry.level()), textX, rowY + 4, TEXT_PRIMARY);
         if (entry.ability() instanceof GatedAbility gated) {
             String status = statusText(gated, entry.level());
-            if (abilityData.isOffInAdventureMode(gated)) {
+            if (abilityData.isOffHere(gated)) {
                 guiGraphics.drawString(font, AbilityIcons.DISABLED, rowRight - font.width(AbilityIcons.DISABLED), rowY + 4, TEXT_MUTED);
             } else if (status.isEmpty()) {
                 guiGraphics.drawString(font, AbilityIcons.READY, rowRight - font.width(AbilityIcons.READY), rowY + 4, TEXT_MUTED);
@@ -335,7 +346,7 @@ public final class AbilityBookScreen extends Screen {
     }
 
     private boolean canToggleByHand(PassiveAbility passive) {
-        return AbilityConfigs.playerToggleable(passive) && !abilityData.isOffInAdventureMode(passive);
+        return AbilityConfigs.playerToggleable(passive) && !abilityData.isOffHere(passive);
     }
 
     private void renderToggle(GuiGraphics guiGraphics, PassiveAbility passive, int rowRight, int rowY, boolean hovered) {

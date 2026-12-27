@@ -42,7 +42,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
                             Optional<List<AttributeGrantConfig>> attributeGrants,
                             Optional<List<EffectGrantConfig>> effectGrants,
                             Optional<ResourceConfig> resource,
-                            Optional<ResourceCostConfig> resourceCost,
+                            CostConfig costs,
                             Optional<List<ResourceAttributeGrantConfig>> resourceAttributeGrants) {
 
     public record CooldownConfig(Optional<LeveledValue<Integer>> cooldownTicks,
@@ -56,7 +56,9 @@ public record AbilityConfig(Optional<Boolean> enabled,
 
     public record UseConfig(Optional<LeveledValue<Integer>> useTicks,
                             Optional<LeveledValue<UseMovement>> useMovement,
-                            Optional<LeveledValue<Double>> useDriftBlocks) {
+                            Optional<LeveledValue<Double>> useDriftBlocks,
+                            Optional<LeveledValue<ResourceLocation>> useAnimation,
+                            Optional<Boolean> canBeCountered) {
         private static final Map<String, UseMovement> USE_MOVEMENTS_BY_NAME = Map.of(
                 "normal", UseMovement.NORMAL,
                 "frozen", UseMovement.FROZEN);
@@ -80,18 +82,23 @@ public record AbilityConfig(Optional<Boolean> enabled,
                 LeveledValue.codec(Codec.INT).optionalFieldOf("use_ticks").forGetter(UseConfig::useTicks),
                 LeveledValue.codec(USE_MOVEMENT_CODEC).optionalFieldOf("use_movement").forGetter(UseConfig::useMovement),
                 LeveledValue.codec(Codec.doubleRange(0.0, Double.MAX_VALUE)).optionalFieldOf("use_drift_blocks")
-                        .forGetter(UseConfig::useDriftBlocks)
+                        .forGetter(UseConfig::useDriftBlocks),
+                LeveledValue.codec(ResourceLocation.CODEC).optionalFieldOf("use_animation").forGetter(UseConfig::useAnimation),
+                Codec.BOOL.optionalFieldOf("can_be_countered").forGetter(UseConfig::canBeCountered)
         ).apply(instance, UseConfig::new));
     }
 
     public record CategoryAndSwitchingConfig(Optional<ResourceLocation> category, Optional<ResourceLocation> exclusiveGroup,
                                              Optional<Boolean> playerToggleable,
-                                             Optional<Boolean> disabledInAdventureMode) {
+                                             Optional<Boolean> disabledInAdventureMode,
+                                             Optional<Boolean> disabledInProtectedStructures) {
         public static final MapCodec<CategoryAndSwitchingConfig> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
                 ResourceLocation.CODEC.optionalFieldOf("category").forGetter(CategoryAndSwitchingConfig::category),
                 ResourceLocation.CODEC.optionalFieldOf("exclusive_group").forGetter(CategoryAndSwitchingConfig::exclusiveGroup),
                 Codec.BOOL.optionalFieldOf("player_toggleable").forGetter(CategoryAndSwitchingConfig::playerToggleable),
-                Codec.BOOL.optionalFieldOf("disabled_in_adventure_mode").forGetter(CategoryAndSwitchingConfig::disabledInAdventureMode)
+                Codec.BOOL.optionalFieldOf("disabled_in_adventure_mode").forGetter(CategoryAndSwitchingConfig::disabledInAdventureMode),
+                Codec.BOOL.optionalFieldOf("disabled_in_protected_structures")
+                        .forGetter(CategoryAndSwitchingConfig::disabledInProtectedStructures)
         ).apply(instance, CategoryAndSwitchingConfig::new));
     }
 
@@ -207,6 +214,13 @@ public record AbilityConfig(Optional<Boolean> enabled,
         }
     }
 
+    public record CostConfig(Optional<ResourceCostConfig> resourceCost, Optional<LeveledValue<Integer>> manaCost) {
+        public static final MapCodec<CostConfig> MAP_CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
+                ResourceCostConfig.CODEC.optionalFieldOf("resource_cost").forGetter(CostConfig::resourceCost),
+                LeveledValue.codec(ExtraCodecs.NON_NEGATIVE_INT).optionalFieldOf("mana_cost").forGetter(CostConfig::manaCost)
+        ).apply(instance, CostConfig::new));
+    }
+
     public record ResourceAttributeGrantConfig(Holder<Attribute> attribute, AttributeModifier.Operation operation,
                                                LeveledValue<AbilityResourceAmount> threshold,
                                                LeveledValue<Double> amount,
@@ -251,7 +265,7 @@ public record AbilityConfig(Optional<Boolean> enabled,
             AttributeGrantConfig.CODEC.listOf().optionalFieldOf("attribute_grants").forGetter(AbilityConfig::attributeGrants),
             EffectGrantConfig.CODEC.listOf().optionalFieldOf("effect_grants").forGetter(AbilityConfig::effectGrants),
             ResourceConfig.CODEC.optionalFieldOf("resource").forGetter(AbilityConfig::resource),
-            ResourceCostConfig.CODEC.optionalFieldOf("resource_cost").forGetter(AbilityConfig::resourceCost),
+            CostConfig.MAP_CODEC.forGetter(AbilityConfig::costs),
             ResourceAttributeGrantConfig.CODEC.listOf().optionalFieldOf("resource_attribute_grants").forGetter(AbilityConfig::resourceAttributeGrants)
     ).apply(instance, AbilityConfig::new));
 }

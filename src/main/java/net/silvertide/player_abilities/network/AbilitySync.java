@@ -42,6 +42,18 @@ public final class AbilitySync {
                 Optional.ofNullable(usingAbility).map(Ability::getId), level, totalTicks));
     }
 
+    public static void startAnimation(ServerPlayer player, ResourceLocation animationId) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new SyncAnimationPayload(player.getId(), Optional.of(animationId)));
+    }
+
+    public static void startAnimationFor(ServerPlayer receiver, ServerPlayer player, ResourceLocation animationId) {
+        PacketDistributor.sendToPlayer(receiver, new SyncAnimationPayload(player.getId(), Optional.of(animationId)));
+    }
+
+    public static void stopAnimation(ServerPlayer player) {
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(player, new SyncAnimationPayload(player.getId(), Optional.empty()));
+    }
+
     public static void syncEffects(ServerPlayer player) {
         Map<ResourceLocation, ActiveEffect> effects = player.getData(AbilityAttachments.ABILITY_DATA)
                 .getActiveEffects().entrySet().stream()
@@ -106,9 +118,9 @@ public final class AbilitySync {
                 .collect(Collectors.toMap(entry -> entry.getKey().getId(), Map.Entry::getValue));
         Set<ResourceLocation> disabledPassiveIds = abilityData.getDisabledPassives().stream()
                 .map(Ability::getId).collect(Collectors.toSet());
-        Set<ResourceLocation> offInAdventureModeIds = abilityData.getAbilitiesOffInAdventureMode().stream()
+        Set<ResourceLocation> offHereIds = abilityData.getAbilitiesOffHere().stream()
                 .filter(abilityData::isGranted).map(Ability::getId).collect(Collectors.toSet());
-        return new SyncAbilitiesPayload(player.getId(), grantedLevels, disabledPassiveIds, offInAdventureModeIds,
+        return new SyncAbilitiesPayload(player.getId(), grantedLevels, disabledPassiveIds, offHereIds,
                 abilityData.getSelected().map(Ability::getId),
                 abilityData.getPinned().stream().map(Ability::getId).toList());
     }

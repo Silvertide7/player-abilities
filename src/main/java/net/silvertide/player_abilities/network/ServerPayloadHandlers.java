@@ -56,7 +56,7 @@ public final class ServerPayloadHandlers {
         AbilityRegistry.getPassive(payload.abilityId())
                 .filter(abilityData::isGranted)
                 .filter(AbilityConfigs::playerToggleable)
-                .filter(passive -> !abilityData.isOffInAdventureMode(passive))
+                .filter(passive -> !abilityData.isOffHere(passive))
                 .ifPresent(passive -> AbilityAPI.setPassiveEnabled(player, passive, abilityData.isPassiveDisabled(passive)));
     }
 

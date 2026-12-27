@@ -1,10 +1,15 @@
 package net.silvertide.player_abilities.api;
 
+import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.core.Holder;
+import net.minecraft.core.registries.Registries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.tags.TagKey;
 import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
@@ -22,6 +27,8 @@ import net.silvertide.player_abilities.api.event.AbilityGrantedEvent;
 import net.silvertide.player_abilities.api.event.AbilityPerformEvent;
 import net.silvertide.player_abilities.api.event.AbilityPerformedEvent;
 import net.silvertide.player_abilities.api.event.AbilityRevokedEvent;
+import net.silvertide.player_abilities.compat.irons_spellbooks.IronsSpellbooksCompat;
+import net.silvertide.player_abilities.compat.structure_shield.StructureShieldCompat;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.AbilityData;
@@ -49,7 +56,10 @@ public final class AbilityAPI {
     public static final int DEFAULT_MESSAGE_COLOR_RGB = 0xFFFFFF;
     public static final int DEFAULT_MESSAGE_DURATION_TICKS = 60;
     public static final int LONGEST_MESSAGE_DURATION_TICKS = 200;
+    public static final TagKey<DamageType> DAMAGE_THAT_NEVER_INTERRUPTS_A_USE =
+            TagKey.create(Registries.DAMAGE_TYPE, PlayerAbilities.id("does_not_interrupt_use"));
     private static final String PASSIVE_MODIFIER_KIND = "passive";
+    private static final int PROTECTED_STRUCTURE_CHECK_INTERVAL_TICKS = 10;
     private static final int CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS = 100;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
 
@@ -207,8 +217,12 @@ public final class AbilityAPI {
         int level = abilityData.getEffectiveLevel(ability);
         abilityData.clearPendingUseData();
         Component abilityName = Component.translatable(ability.getDescriptionId());
-        if (abilityData.isOffInAdventureMode(ability)) {
-            player.displayClientMessage(Component.translatable("message.player_abilities.disabled_in_adventure_mode", abilityName), true);
+        recordWhetherRestrictedByAStructure(player, abilityData);
+        switchAbilitiesOffWhereRestricted(player, abilityData);
+        if (abilityData.isOffHere(ability)) {
+            player.displayClientMessage(Component.translatable(isOffForAdventureMode(player, ability)
+                    ? "message.player_abilities.disabled_in_adventure_mode"
+                    : "message.player_abilities.disabled_in_protected_structure", abilityName), true);
             return false;
         }
         refreshChargeLimits(player, abilityData, ability, level);
@@ -223,9 +237,7 @@ public final class AbilityAPI {
             player.displayClientMessage(unmetRequirementMessage(ability, level, pendingRequirements.get()), true);
             return false;
         }
-        Optional<AbilityResourceCost> unmetResourceCost = unmetResourceCost(player, ability, level);
-        if (unmetResourceCost.isPresent()) {
-            showUnmetResourceCost(player, unmetResourceCost.get());
+        if (showUnmetCostIfAny(player, ability, level)) {
             return false;
         }
         if (isOffGroundWhenRequired(player, ability)) {
@@ -245,7 +257,7 @@ public final class AbilityAPI {
         if (ability.getUseType() == AbilityUseType.INSTANT) {
             runHook(ability, "onUse", () -> ability.onUse(player, level));
             applyDeclaredEffects(player, ability, level);
-            payDeclaredResourceCost(player, ability, level);
+            payDeclaredCosts(player, ability, level);
             if (!abilityData.isOnCooldown(ability)) {
                 spendCharge(player, abilityData, ability, level);
             }
@@ -256,9 +268,10 @@ public final class AbilityAPI {
         AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> AbilityResources.showOnHud(player, cost.holder()));
         int useTicks = AbilityConfigs.useTicks(ability, level);
         runHook(ability, "onUseStart", () -> ability.onUseStart(player, level));
-        abilityData.startUse(ability, level, useTicks, player.position(), player.hurtTime);
+        abilityData.startUse(ability, level, useTicks, player.position());
         UseMovementModifiers.apply(player, AbilityConfigs.useMovement(ability, level));
         AbilitySync.syncUseState(player, ability, level, useTicks);
+        AbilityConfigs.useAnimation(ability, level).ifPresent(animationId -> playAnimation(player, animationId));
         if (useTicks <= 0) {
             finishUse(player);
         }
@@ -268,7 +281,10 @@ public final class AbilityAPI {
     @ApiStatus.Internal
     public static void serverTick(ServerPlayer player) {
         AbilityData abilityData = getData(player);
-        switchAbilitiesForGameMode(player, abilityData);
+        if (player.tickCount % PROTECTED_STRUCTURE_CHECK_INTERVAL_TICKS == 0 || abilityData.getActiveUse().isPresent()) {
+            recordWhetherRestrictedByAStructure(player, abilityData);
+        }
+        switchAbilitiesOffWhereRestricted(player, abilityData);
         if (abilityData.areChargeLimitsStale() || player.tickCount % CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS == 0) {
             refreshChargeLimits(player, abilityData);
             abilityData.clearChargeLimitsStale();
@@ -282,37 +298,69 @@ public final class AbilityAPI {
     }
 
     @ApiStatus.Internal
-    public static void loadAbilitiesOffInAdventureMode(ServerPlayer player) {
-        getData(player).setAbilitiesOffInAdventureMode(abilitiesOffInCurrentGameMode(player));
+    public static void recordDamageDuringUse(ServerPlayer player, DamageSource damage) {
+        if (!damage.is(DAMAGE_THAT_NEVER_INTERRUPTS_A_USE)) {
+            getData(player).markUseHurtByInterruptingDamage();
+        }
     }
 
-    private static Set<Ability> abilitiesOffInCurrentGameMode(ServerPlayer player) {
-        return player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE
-                ? AbilityConfigs.disabledInAdventureMode() : Set.of();
+    @ApiStatus.Internal
+    public static void loadAbilitiesOffHere(ServerPlayer player) {
+        AbilityData abilityData = getData(player);
+        recordWhetherRestrictedByAStructure(player, abilityData);
+        abilityData.setAbilitiesOffHere(abilitiesToSwitchOff(player, abilityData));
     }
 
-    private static void switchAbilitiesForGameMode(ServerPlayer player, AbilityData abilityData) {
-        Set<Ability> offNow = abilitiesOffInCurrentGameMode(player);
-        if (offNow.equals(abilityData.getAbilitiesOffInAdventureMode())) {
+    public static boolean isKeptOutByAStructureAt(ServerPlayer player, Ability ability, BlockPos pos) {
+        return AbilityConfigs.disabledInProtectedStructures().contains(ability) && isRestrictedByAStructureAt(player, pos);
+    }
+
+    private static void recordWhetherRestrictedByAStructure(ServerPlayer player, AbilityData abilityData) {
+        abilityData.setRestrictedByAStructure(isRestrictedByAStructureAt(player, player.blockPosition()));
+    }
+
+    private static boolean isRestrictedByAStructureAt(ServerPlayer player, BlockPos pos) {
+        return !AbilityConfigs.disabledInProtectedStructures().isEmpty() && player.gameMode.isSurvival()
+                && StructureShieldCompat.isProtected(player.serverLevel(), pos);
+    }
+
+    private static boolean isInAdventureMode(ServerPlayer player) {
+        return player.gameMode.getGameModeForPlayer() == GameType.ADVENTURE;
+    }
+
+    private static boolean isOffForAdventureMode(ServerPlayer player, Ability ability) {
+        return isInAdventureMode(player) && AbilityConfigs.disabledInAdventureMode().contains(ability);
+    }
+
+    private static Set<Ability> abilitiesToSwitchOff(ServerPlayer player, AbilityData abilityData) {
+        if (isInAdventureMode(player)) {
+            return abilityData.isRestrictedByAStructure() ? AbilityConfigs.disabledInAdventureModeOrProtectedStructures()
+                    : AbilityConfigs.disabledInAdventureMode();
+        }
+        return abilityData.isRestrictedByAStructure() ? AbilityConfigs.disabledInProtectedStructures() : Set.of();
+    }
+
+    private static void switchAbilitiesOffWhereRestricted(ServerPlayer player, AbilityData abilityData) {
+        Set<Ability> offNow = abilitiesToSwitchOff(player, abilityData);
+        if (offNow.equals(abilityData.getAbilitiesOffHere())) {
             return;
         }
-        Set<Ability> offBefore = Set.copyOf(abilityData.getAbilitiesOffInAdventureMode());
+        Set<Ability> offBefore = Set.copyOf(abilityData.getAbilitiesOffHere());
         for (Ability ability : offBefore) {
-            if (!offNow.contains(ability)) {
-                switchAbilityForGameMode(player, abilityData, ability, false);
+            if (!offNow.contains(ability) && abilityData.isOffHere(ability)) {
+                switchOffOrBackOn(player, abilityData, ability, false);
             }
         }
         for (Ability ability : offNow) {
-            if (!offBefore.contains(ability)) {
-                switchAbilityForGameMode(player, abilityData, ability, true);
+            if (!offBefore.contains(ability) && !abilityData.isOffHere(ability)) {
+                switchOffOrBackOn(player, abilityData, ability, true);
             }
         }
         AbilitySync.syncAbilities(player);
     }
 
-    private static void switchAbilityForGameMode(ServerPlayer player, AbilityData abilityData, Ability ability,
-                                                 boolean isOff) {
-        abilityData.setOffInAdventureMode(ability, isOff);
+    private static void switchOffOrBackOn(ServerPlayer player, AbilityData abilityData, Ability ability, boolean isOff) {
+        abilityData.setOffHere(ability, isOff);
         int level = abilityData.getEffectiveLevel(ability);
         if (level == 0) {
             return;
@@ -332,7 +380,7 @@ public final class AbilityAPI {
     }
 
     private static void announceReadyIfUsable(ServerPlayer player, AbilityData abilityData, GatedAbility ability) {
-        if (ability instanceof TriggeredAbility<?> && abilityData.isGranted(ability) && !abilityData.isOffInAdventureMode(ability)
+        if (ability instanceof TriggeredAbility<?> && abilityData.isGranted(ability) && !abilityData.isOffHere(ability)
                 && !abilityData.isOnCooldown(ability) && !abilityData.hasUnmetRequirements(ability)) {
             AbilitySync.syncAbilityReady(player, ability);
         }
@@ -345,16 +393,13 @@ public final class AbilityAPI {
         }
         ActiveUse use = activeUse.get();
         ActiveAbility ability = use.getAbility();
-        if (abilityData.isOffInAdventureMode(ability)) {
+        if (abilityData.isOffHere(ability)) {
             cancelUse(player);
             return;
         }
-        if (ability.isInterruptedByDamage()) {
-            if (player.hurtTime > use.getLastHurtTime()) {
-                cancelUse(player);
-                return;
-            }
-            abilityData.recordUseHurtBaseline(player.hurtTime);
+        if (ability.isInterruptedByDamage() && use.wasHurtByInterruptingDamage()) {
+            cancelUse(player);
+            return;
         }
         if (ability.requiresStationary() && hasDriftedTooFar(player, use)) {
             cancelUse(player);
@@ -452,10 +497,7 @@ public final class AbilityAPI {
             return;
         }
         ActiveUse use = activeUse.get();
-        Optional<AbilityResourceCost> unmetResourceCost = cancelRequested ? Optional.empty()
-                : unmetResourceCost(player, use.getAbility(), use.getLevel());
-        unmetResourceCost.ifPresent(cost -> showUnmetResourceCost(player, cost));
-        boolean cancelled = cancelRequested || unmetResourceCost.isPresent();
+        boolean cancelled = cancelRequested || showUnmetCostIfAny(player, use.getAbility(), use.getLevel());
         abilityData.markUseCompleting();
         UseMovementModifiers.remove(player);
         runHook(use.getAbility(), "onUseComplete", () -> use.getAbility().onUseComplete(player, use.getLevel(), cancelled));
@@ -464,11 +506,14 @@ public final class AbilityAPI {
         }
         abilityData.clearUse();
         AbilitySync.syncUseState(player, null, 0, 0);
+        if (use.getAnimationId().isPresent()) {
+            AbilitySync.stopAnimation(player);
+        }
         if (cancelled) {
             NeoForge.EVENT_BUS.post(new AbilityInterruptedEvent(player, use.getAbility(), use.getLevel()));
         } else {
             applyDeclaredEffects(player, use.getAbility(), use.getLevel());
-            payDeclaredResourceCost(player, use.getAbility(), use.getLevel());
+            payDeclaredCosts(player, use.getAbility(), use.getLevel());
             if (!abilityData.isOnCooldown(use.getAbility())) {
                 spendCharge(player, abilityData, use.getAbility(), use.getLevel());
             }
@@ -553,7 +598,7 @@ public final class AbilityAPI {
 
     private static void startEffect(ServerPlayer player, Ability ability, int level, int durationTicks) {
         AbilityData abilityData = getData(player);
-        if (abilityData.isOffInAdventureMode(ability)) {
+        if (abilityData.isOffHere(ability)) {
             return;
         }
         turnOffRestOfExclusiveGroup(player, ability);
@@ -619,7 +664,7 @@ public final class AbilityAPI {
     public static void restartActiveEffects(ServerPlayer player) {
         AbilityData abilityData = getData(player);
         Map.copyOf(abilityData.getActiveEffects()).forEach((ability, effect) -> {
-            if (AbilityConfigs.isEnabled(ability) && !abilityData.isOffInAdventureMode(ability)) {
+            if (AbilityConfigs.isEnabled(ability) && !abilityData.isOffHere(ability)) {
                 runHook(ability, "onEffectStart", () -> ability.onEffectStart(player, effect.getLevel()));
             }
         });
@@ -633,7 +678,7 @@ public final class AbilityAPI {
         for (Map.Entry<Ability, ActiveEffect> entry : List.copyOf(abilityData.getActiveEffects().entrySet())) {
             Ability ability = entry.getKey();
             ActiveEffect effect = entry.getValue();
-            if (!AbilityConfigs.isEnabled(ability) || abilityData.isOffInAdventureMode(ability)) {
+            if (!AbilityConfigs.isEnabled(ability) || abilityData.isOffHere(ability)) {
                 removeEffect(player, ability);
                 continue;
             }
@@ -681,6 +726,17 @@ public final class AbilityAPI {
                 Mth.clamp(durationTicks, 1, LONGEST_MESSAGE_DURATION_TICKS));
     }
 
+    public static void playAnimation(ServerPlayer player, ResourceLocation animationId) {
+        Objects.requireNonNull(animationId, "animationId");
+        getData(player).recordAnimationShownDuringUse(animationId);
+        AbilitySync.startAnimation(player, animationId);
+    }
+
+    public static void stopAnimation(ServerPlayer player) {
+        getData(player).recordAnimationShownDuringUse(null);
+        AbilitySync.stopAnimation(player);
+    }
+
     public static void showIndicator(ServerPlayer player, Ability ability) {
         AbilityData abilityData = getData(player);
         if (abilityData.isGranted(ability) && !abilityData.isSwitchedOff(ability) && abilityData.showIndicator(ability)) {
@@ -705,7 +761,7 @@ public final class AbilityAPI {
     public static <T> boolean trigger(ServerPlayer player, TriggeredAbility<T> ability, @Nullable T context) {
         AbilityData abilityData = getData(player);
         int level = abilityData.getEffectiveLevel(ability);
-        if (level == 0 || abilityData.isOffInAdventureMode(ability)) {
+        if (level == 0 || abilityData.isOffHere(ability)) {
             return false;
         }
         refreshChargeLimits(player, abilityData, ability, level);
@@ -731,7 +787,7 @@ public final class AbilityAPI {
                 AbilityConfigs.damageTakenRequirement(ability, level))) {
             return false;
         }
-        if (unmetResourceCost(player, ability, level).isPresent()) {
+        if (unmetResourceCost(player, ability, level).isPresent() || lacksManaForCost(player, ability, level)) {
             return false;
         }
         if (NeoForge.EVENT_BUS.post(new AbilityPerformEvent(player, ability, level)).isCanceled()) {
@@ -742,7 +798,7 @@ public final class AbilityAPI {
         }
         runHook(ability, "onTrigger", () -> ability.onTrigger(player, level, context));
         applyDeclaredEffects(player, ability, level);
-        payDeclaredResourceCost(player, ability, level);
+        payDeclaredCosts(player, ability, level);
         if (!abilityData.isOnCooldown(ability)) {
             spendCharge(player, abilityData, ability, level);
         }
@@ -864,15 +920,15 @@ public final class AbilityAPI {
 
     public static boolean setPassiveEnabled(ServerPlayer player, PassiveAbility passive, boolean enabled) {
         AbilityData abilityData = getData(player);
-        boolean isOffInAdventureMode = abilityData.isOffInAdventureMode(passive);
-        if (enabled && isOffInAdventureMode) {
+        boolean isOffHere = abilityData.isOffHere(passive);
+        if (enabled && isOffHere) {
             return false;
         }
         if (!abilityData.setPassiveDisabled(passive, !enabled)) {
             return false;
         }
         int level = abilityData.getEffectiveLevel(passive);
-        if (level > 0 && !isOffInAdventureMode) {
+        if (level > 0 && !isOffHere) {
             if (enabled) {
                 activatePassive(player, passive, level);
             } else {
@@ -915,7 +971,7 @@ public final class AbilityAPI {
     private static void applyStartingState(AbilityData abilityData, PassiveAbility passive) {
         if (!AbilityConfigs.playerToggleable(passive)) {
             abilityData.setPassiveDisabled(passive, isAnotherExclusiveGroupMemberOn(abilityData, passive));
-        } else if (abilityData.isOffInAdventureMode(passive) && isAnotherExclusiveGroupMemberOn(abilityData, passive)) {
+        } else if (abilityData.isOffHere(passive) && isAnotherExclusiveGroupMemberOn(abilityData, passive)) {
             abilityData.setPassiveDisabled(passive, true);
         }
     }
@@ -1165,14 +1221,31 @@ public final class AbilityAPI {
         AbilityResources.showOnHud(player, unmetCost.holder());
     }
 
-    private static void payDeclaredResourceCost(ServerPlayer player, GatedAbility ability, int level) {
-        AbilityConfigs.resourceCost(ability, level).ifPresent(cost -> {
-            if (player.isCreative()) {
-                AbilityResources.showOnHud(player, cost.holder());
-            } else {
-                AbilityResources.payCost(player, cost);
-            }
-        });
+    private static boolean showUnmetCostIfAny(ServerPlayer player, GatedAbility ability, int level) {
+        Optional<AbilityResourceCost> unmetResourceCost = unmetResourceCost(player, ability, level);
+        if (unmetResourceCost.isPresent()) {
+            showUnmetResourceCost(player, unmetResourceCost.get());
+            return true;
+        }
+        if (lacksManaForCost(player, ability, level)) {
+            player.displayClientMessage(Component.translatable("message.player_abilities.not_enough_mana"), true);
+            return true;
+        }
+        return false;
+    }
+
+    private static void payDeclaredCosts(ServerPlayer player, GatedAbility ability, int level) {
+        Optional<AbilityResourceCost> resourceCost = AbilityConfigs.resourceCost(ability, level);
+        if (player.isCreative()) {
+            resourceCost.ifPresent(cost -> AbilityResources.showOnHud(player, cost.holder()));
+            return;
+        }
+        resourceCost.ifPresent(cost -> AbilityResources.payCost(player, cost));
+        IronsSpellbooksCompat.spendMana(player, AbilityConfigs.manaCost(ability, level));
+    }
+
+    private static boolean lacksManaForCost(ServerPlayer player, GatedAbility ability, int level) {
+        return !player.isCreative() && !IronsSpellbooksCompat.hasMana(player, AbilityConfigs.manaCost(ability, level));
     }
 
     private static int applyCooldownAttribute(ServerPlayer player, int baseTicks) {

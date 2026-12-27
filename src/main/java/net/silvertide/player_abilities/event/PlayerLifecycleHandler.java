@@ -21,6 +21,7 @@ import net.silvertide.player_abilities.attribute.UseMovementModifiers;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.config.AbilityClientConfig;
 import net.silvertide.player_abilities.data.AbilityAttachments;
+import net.silvertide.player_abilities.data.ActiveUse;
 import net.silvertide.player_abilities.data.AbilityData;
 import net.silvertide.player_abilities.network.AbilitySync;
 import net.silvertide.player_abilities.resource.AbilityResources;
@@ -37,7 +38,7 @@ public final class PlayerLifecycleHandler {
     public static void onLogin(PlayerEvent.PlayerLoggedInEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
             UseMovementModifiers.remove(serverPlayer);
-            AbilityAPI.loadAbilitiesOffInAdventureMode(serverPlayer);
+            AbilityAPI.loadAbilitiesOffHere(serverPlayer);
             reapplyPassives(serverPlayer);
             AbilityResources.restoreKeptAfterLoad(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);
@@ -63,7 +64,7 @@ public final class PlayerLifecycleHandler {
     @SubscribeEvent
     public static void onRespawn(PlayerEvent.PlayerRespawnEvent event) {
         if (event.getEntity() instanceof ServerPlayer serverPlayer) {
-            AbilityAPI.loadAbilitiesOffInAdventureMode(serverPlayer);
+            AbilityAPI.loadAbilitiesOffHere(serverPlayer);
             reapplyPassives(serverPlayer);
             AbilityResources.restoreKeptAfterLoad(serverPlayer);
             AbilityAPI.restartActiveEffects(serverPlayer);
@@ -114,6 +115,13 @@ public final class PlayerLifecycleHandler {
     }
 
     @SubscribeEvent
+    public static void onPlayerDamagedDuringUse(LivingDamageEvent.Post event) {
+        if (event.getEntity() instanceof ServerPlayer victim) {
+            AbilityAPI.recordDamageDuringUse(victim, event.getSource());
+        }
+    }
+
+    @SubscribeEvent
     public static void onDamageDealt(LivingDamageEvent.Post event) {
         if (event.getNewDamage() <= 0) {
             return;
@@ -153,6 +161,8 @@ public final class PlayerLifecycleHandler {
         if (event.getTarget() instanceof ServerPlayer trackedPlayer
                 && event.getEntity() instanceof ServerPlayer receiver) {
             AbilitySync.syncAbilitiesTo(trackedPlayer, receiver);
+            trackedPlayer.getData(AbilityAttachments.ABILITY_DATA).getActiveUse().flatMap(ActiveUse::getAnimationId)
+                    .ifPresent(animationId -> AbilitySync.startAnimationFor(receiver, trackedPlayer, animationId));
         }
     }
 

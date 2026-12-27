@@ -46,6 +46,10 @@ public abstract class Ability {
         return false;
     }
 
+    public boolean isDisabledInProtectedStructures() {
+        return false;
+    }
+
     public List<AbilityConfig.PmmoGrant> getDefaultPmmoGrants() {
         return List.of();
     }

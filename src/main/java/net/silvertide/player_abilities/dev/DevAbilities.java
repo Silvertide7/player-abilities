@@ -69,6 +69,18 @@ public final class DevAbilities {
                     new TempoLeapAbility(tempo));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "fervor_release"),
                     new FervorReleaseAbility(fervor));
+            ResourceLoggingAbility soulShards = new ResourceLoggingAbility(AbilityResource.keptWithoutDecay(5,
+                    new AbilityResourceColors(0xFF1E1438, 0xFF9060E0, 0xFFD0B0FF), AbilityResourcePersistence.LOGOUT));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "soul_shards"), soulShards);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "soul_mend"),
+                    new SoulMendAbility(soulShards));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "soul_burst"),
+                    new SoulBurstAbility(soulShards));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "soul_echo"), new RecordingTriggerAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "warded_focus"),
+                    new UseRuleTestAbility(UseMovement.NORMAL, ActiveAbility.DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS, false));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "twin_focus"),
+                    new UseRuleTestAbility(UseMovement.NORMAL, ActiveAbility.DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS, false));
             MomentumAbility momentum = new MomentumAbility();
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "momentum"), momentum);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "momentum_stride"),
@@ -104,6 +116,8 @@ public final class DevAbilities {
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "survival_reflex"), new SurvivalReflexAbility());
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "unrestricted_hide"),
                     new AdventureModePassiveAbility(true));
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "counting_hide_a"), new SwitchCountingPassiveAbility());
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "counting_hide_b"), new SwitchCountingPassiveAbility());
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "linked_toggle_a"),
                     new LinkedPassiveAbility("linked_toggle_b", false));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "linked_toggle_b"),

@@ -14,6 +14,11 @@ public final class SurvivalFocusAbility extends ActiveAbility {
     }
 
     @Override
+    public boolean isDisabledInProtectedStructures() {
+        return true;
+    }
+
+    @Override
     public AbilityUseType getUseType() {
         return AbilityUseType.CHARGED;
     }

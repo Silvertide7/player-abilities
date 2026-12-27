@@ -11,6 +11,8 @@ public interface AbilityUse {
 
     int getTotalTicks();
 
+    boolean isCompleting();
+
     @Nullable
     Object getUseData();
 }

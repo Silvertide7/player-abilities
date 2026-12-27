@@ -253,7 +253,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
 
     private void renderUnavailableShade(GuiGraphics guiGraphics, AbilityData abilityData, ActiveAbility ability,
                                         int cellX, int cellY, int cellSize) {
-        if (abilityData.isOffInAdventureMode(ability)) {
+        if (abilityData.isOffHere(ability)) {
             guiGraphics.fill(cellX, cellY, cellX + cellSize, cellY + cellSize, COOLDOWN_OVERLAY);
             return;
         }
@@ -383,7 +383,7 @@ public final class AbilityHudOverlay implements LayeredDraw.Layer {
         guiGraphics.pose().scale(TEXT_SCALE, TEXT_SCALE, 1.0f);
         drawAligned(guiGraphics, minecraft,
                 AbilityIcons.nameWithLevel(ability, abilityData.getEffectiveLevel(ability)), 0, TEXT_PRIMARY, rightSide);
-        if (abilityData.isOffInAdventureMode(ability)) {
+        if (abilityData.isOffHere(ability)) {
             drawAligned(guiGraphics, minecraft, AbilityIcons.DISABLED, STATUS_LINE_OFFSET, TEXT_MUTED, rightSide);
         } else if (cooldown.isPresent()) {
             drawAligned(guiGraphics, minecraft, statusLine(cooldownText(cooldown.get()), requirementsText),

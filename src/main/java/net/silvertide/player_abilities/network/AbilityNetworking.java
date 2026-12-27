@@ -22,6 +22,7 @@ public final class AbilityNetworking {
         registrar.playToServer(TogglePassivePayload.TYPE, TogglePassivePayload.STREAM_CODEC, ServerPayloadHandlers::handleTogglePassive);
         registrar.playToClient(SyncCooldownPayload.TYPE, SyncCooldownPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncCooldown);
         registrar.playToClient(SyncUseStatePayload.TYPE, SyncUseStatePayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncUseState);
+        registrar.playToClient(SyncAnimationPayload.TYPE, SyncAnimationPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncAnimation);
         registrar.playToClient(SyncEffectsPayload.TYPE, SyncEffectsPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncEffects);
         registrar.playToClient(SyncRequirementPayload.TYPE, SyncRequirementPayload.STREAM_CODEC, ClientPayloadHandlers::handleSyncRequirement);
         registrar.playToClient(TriggeredActivatedPayload.TYPE, TriggeredActivatedPayload.STREAM_CODEC, ClientPayloadHandlers::handleTriggeredActivated);

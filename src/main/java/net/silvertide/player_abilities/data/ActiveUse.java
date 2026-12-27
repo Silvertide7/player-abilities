@@ -1,8 +1,11 @@
 package net.silvertide.player_abilities.data;
 
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Optional;
 
 public final class ActiveUse implements net.silvertide.player_abilities.api.AbilityUse {
     private final ActiveAbility ability;
@@ -11,8 +14,10 @@ public final class ActiveUse implements net.silvertide.player_abilities.api.Abil
     @Nullable
     private final Vec3 startPosition;
     private int elapsedTicks;
-    private int lastHurtTime;
+    private boolean hurtByInterruptingDamage;
     private boolean completing;
+    @Nullable
+    private ResourceLocation animationId;
     @Nullable
     private Object useData;
 
@@ -48,12 +53,20 @@ public final class ActiveUse implements net.silvertide.player_abilities.api.Abil
         elapsedTicks++;
     }
 
-    public int getLastHurtTime() {
-        return lastHurtTime;
+    public boolean wasHurtByInterruptingDamage() {
+        return hurtByInterruptingDamage;
     }
 
-    void setLastHurtTime(int lastHurtTime) {
-        this.lastHurtTime = lastHurtTime;
+    void markHurtByInterruptingDamage() {
+        hurtByInterruptingDamage = true;
+    }
+
+    public Optional<ResourceLocation> getAnimationId() {
+        return Optional.ofNullable(animationId);
+    }
+
+    void setAnimationId(@Nullable ResourceLocation animationId) {
+        this.animationId = animationId;
     }
 
     public boolean isCompleting() {

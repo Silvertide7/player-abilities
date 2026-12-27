@@ -1,8 +1,11 @@
 package net.silvertide.player_abilities.api;
 
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import org.jetbrains.annotations.Nullable;
+
+import java.util.Optional;
 
 public abstract class ActiveAbility extends GatedAbility {
     public static final double DEFAULT_USE_DRIFT_ALLOWANCE_BLOCKS = 0.5;
@@ -50,6 +53,14 @@ public abstract class ActiveAbility extends GatedAbility {
 
     public UseMovement getUseMovement(int level) {
         return UseMovement.NORMAL;
+    }
+
+    public boolean canBeCountered() {
+        return true;
+    }
+
+    public Optional<ResourceLocation> getUseAnimation(int level) {
+        return Optional.empty();
     }
 
     @Nullable

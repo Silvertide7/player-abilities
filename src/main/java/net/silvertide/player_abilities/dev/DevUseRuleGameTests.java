@@ -33,7 +33,6 @@ public final class DevUseRuleGameTests {
     private static final String EMPTY_TEMPLATE = "empty";
     private static final ResourceLocation TEST_GRANT_SOURCE =
             ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "use_rule_test");
-    private static final int DAMAGE_HURT_TIME = 10;
     private static final double SPEED_TOLERANCE = 1.0E-6;
     private static final Vec3 JUMP_BOOSTED_MOTION = new Vec3(0.2, 0.62, 0.0);
 
@@ -105,7 +104,7 @@ public final class DevUseRuleGameTests {
     public static void slowIsRemovedWhenDamageInterruptsTheUse(GameTestHelper helper) {
         ServerPlayer player = playerUsing(helper, devAbility("restful_meditation"));
         assertSlowedDuringUse(helper, player);
-        player.hurtTime = DAMAGE_HURT_TIME;
+        AbilityAPI.recordDamageDuringUse(player, player.damageSources().generic());
         tick(player, 1);
         helper.assertTrue(!isUsing(player), "damage did not interrupt the use");
         helper.assertTrue(!hasSpeedModifier(player), "slow outlived a damage interrupt");

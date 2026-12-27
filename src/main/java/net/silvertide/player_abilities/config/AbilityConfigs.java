@@ -21,6 +21,7 @@ import net.neoforged.neoforge.event.OnDatapackSyncEvent;
 import net.neoforged.neoforge.event.server.ServerStoppedEvent;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.silvertide.player_abilities.PlayerAbilities;
+import net.silvertide.player_abilities.compat.irons_spellbooks.IronsSpellbooksCompat;
 import net.silvertide.player_abilities.api.Ability;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityRegistry;
@@ -47,6 +48,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
 public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
@@ -56,6 +58,8 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static volatile Map<Ability, AbilityConfig> configs = Map.of();
     private static volatile int generation;
     private static volatile Set<Ability> disabledInAdventureMode = Set.of();
+    private static volatile Set<Ability> disabledInProtectedStructures = Set.of();
+    private static volatile Set<Ability> disabledInAdventureModeOrProtectedStructures = Set.of();
     private static volatile Set<Ability> pendingNewlyDisabled = Set.of();
     private static volatile Set<Ability> pendingNewlyEnabled = Set.of();
     private static volatile Map<Ability, Integer> pendingMaxLevelsBeforeReload = Map.of();
@@ -71,7 +75,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     private static final String RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY = "resource_attribute_grants";
     private static final Set<String> KNOWN_CONFIG_KEYS = Set.of(
             "enabled", "cooldown_ticks", "max_charges", "kill_requirement", "damage_taken_requirement", "use_ticks",
-            "use_movement", "use_drift_blocks", "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "disabled_in_adventure_mode", "pmmo_use_requirement", "pmmo_grants",
+            "use_movement", "use_drift_blocks", "use_animation", "can_be_countered", "mana_cost", "effect_duration_ticks", "max_level", "category", "exclusive_group", "player_toggleable", "disabled_in_adventure_mode", "disabled_in_protected_structures", "pmmo_use_requirement", "pmmo_grants",
             "puffish_grants", "attribute_grants", "effect_grants", RESOURCE_CONFIG_KEY, RESOURCE_COST_CONFIG_KEY,
             RESOURCE_ATTRIBUTE_GRANTS_CONFIG_KEY);
     private static final Map<String, Set<String>> KNOWN_NESTED_CONFIG_KEYS = Map.of(
@@ -128,6 +132,10 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
         configs = Map.copyOf(parsed);
         disabledInAdventureMode = AbilityRegistry.ABILITIES.stream()
                 .filter(AbilityConfigs::isDisabledInAdventureMode).collect(Collectors.toUnmodifiableSet());
+        disabledInProtectedStructures = AbilityRegistry.ABILITIES.stream()
+                .filter(AbilityConfigs::isDisabledInProtectedStructures).collect(Collectors.toUnmodifiableSet());
+        disabledInAdventureModeOrProtectedStructures = Stream.concat(disabledInAdventureMode.stream(),
+                disabledInProtectedStructures.stream()).collect(Collectors.toUnmodifiableSet());
         generation++;
         warnUnusableResourceAttributeGrants();
     }
@@ -214,11 +222,17 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
             warnInapplicable(ability, config.effectDurationTicks(), "effect_duration_ticks");
             warnInapplicable(ability, config.effectGrants(), "effect_grants");
             warnInapplicable(ability, config.pmmoUseRequirement(), "pmmo_use_requirement");
+            warnInapplicable(ability, config.costs().manaCost(), "mana_cost");
+        } else if (config.costs().manaCost().isPresent() && !IronsSpellbooksCompat.isLoaded()) {
+            PlayerAbilities.LOGGER.warn("player_abilities config for {} declares 'mana_cost', which is ignored because Iron's Spells 'n Spellbooks is not installed",
+                    ability.getId());
         }
         if (!(ability instanceof ActiveAbility active) || active.getUseType() == AbilityUseType.INSTANT) {
             warnInapplicable(ability, config.use().useTicks(), "use_ticks");
             warnInapplicable(ability, config.use().useMovement(), "use_movement");
             warnInapplicable(ability, config.use().useDriftBlocks(), "use_drift_blocks");
+            warnInapplicable(ability, config.use().useAnimation(), "use_animation");
+            warnInapplicable(ability, config.use().canBeCountered(), "can_be_countered");
         }
         if (!(ability instanceof PassiveAbility)) {
             warnInapplicable(ability, config.attributeGrants(), "attribute_grants");
@@ -232,7 +246,7 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
             }
         }
         if (!(ability instanceof GatedAbility gated) || resourceCostHoldersAtAnyLevel(gated).isEmpty()) {
-            warnInapplicable(ability, config.resourceCost(), RESOURCE_COST_CONFIG_KEY);
+            warnInapplicable(ability, config.costs().resourceCost(), RESOURCE_COST_CONFIG_KEY);
         }
     }
 
@@ -429,6 +443,27 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
                 : ability.getUseTicks(level);
     }
 
+    public static boolean canBeCountered(ActiveAbility ability) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.use().canBeCountered().isPresent()) {
+            return config.use().canBeCountered().get();
+        }
+        try {
+            return ability.canBeCountered();
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in canBeCountered; treating it as counterable",
+                    ability.getId(), exception);
+            return true;
+        }
+    }
+
+    public static Optional<ResourceLocation> useAnimation(ActiveAbility ability, int level) {
+        AbilityConfig config = configs.get(ability);
+        return config != null && config.use().useAnimation().isPresent()
+                ? Optional.of(config.use().useAnimation().get().resolve(level))
+                : ability.getUseAnimation(level);
+    }
+
     public static UseMovement useMovement(ActiveAbility ability, int level) {
         AbilityConfig config = configs.get(ability);
         if (config != null && config.use().useMovement().isPresent()) {
@@ -506,9 +541,16 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     public static Optional<AbilityResourceCost> resourceCost(GatedAbility ability, int level) {
         Optional<AbilityResourceCost> declared = ability.getResourceCost(level);
         AbilityConfig config = configs.get(ability);
-        return config != null && config.resourceCost().isPresent()
-                ? declared.map(cost -> config.resourceCost().get().applyTo(cost, level))
+        return config != null && config.costs().resourceCost().isPresent()
+                ? declared.map(cost -> config.costs().resourceCost().get().applyTo(cost, level))
                 : declared;
+    }
+
+    public static int manaCost(GatedAbility ability, int level) {
+        AbilityConfig config = configs.get(ability);
+        return config != null && config.costs().manaCost().isPresent()
+                ? config.costs().manaCost().get().resolve(level)
+                : ability.getManaCost(level);
     }
 
     public static int maxLevel(Ability ability) {
@@ -556,6 +598,28 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
 
     public static Set<Ability> disabledInAdventureMode() {
         return disabledInAdventureMode;
+    }
+
+    public static Set<Ability> disabledInProtectedStructures() {
+        return disabledInProtectedStructures;
+    }
+
+    public static Set<Ability> disabledInAdventureModeOrProtectedStructures() {
+        return disabledInAdventureModeOrProtectedStructures;
+    }
+
+    public static boolean isDisabledInProtectedStructures(Ability ability) {
+        AbilityConfig config = configs.get(ability);
+        if (config != null && config.categoryAndSwitching().disabledInProtectedStructures().isPresent()) {
+            return config.categoryAndSwitching().disabledInProtectedStructures().get();
+        }
+        try {
+            return ability.isDisabledInProtectedStructures();
+        } catch (RuntimeException exception) {
+            PlayerAbilities.LOGGER.error("Ability {} threw in isDisabledInProtectedStructures; leaving it on in protected structures",
+                    ability.getId(), exception);
+            return false;
+        }
     }
 
     public static boolean isDisabledInAdventureMode(Ability ability) {

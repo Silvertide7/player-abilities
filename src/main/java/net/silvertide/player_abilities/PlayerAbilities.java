@@ -12,6 +12,7 @@ import net.silvertide.player_abilities.api.AbilityRegistry;
 import net.silvertide.player_abilities.api.aura.AuraRegistry;
 import net.silvertide.player_abilities.api.shield.ShieldRegistry;
 import net.silvertide.player_abilities.api.mark.MarkRegistry;
+import net.silvertide.player_abilities.compat.irons_spellbooks.IronsSpellbooksCompat;
 import net.silvertide.player_abilities.compat.pmmo.PmmoCompat;
 import net.silvertide.player_abilities.compat.puffish_skills.PuffishSkillsCompat;
 import net.silvertide.player_abilities.config.AbilityClientConfig;
@@ -43,5 +44,6 @@ public class PlayerAbilities {
         if (ModList.get().isLoaded("puffish_skills")) {
             PuffishSkillsCompat.init();
         }
+        IronsSpellbooksCompat.init();
     }
 }

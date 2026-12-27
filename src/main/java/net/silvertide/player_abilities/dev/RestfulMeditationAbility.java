@@ -47,6 +47,11 @@ public final class RestfulMeditationAbility extends ActiveAbility {
     }
 
     @Override
+    public boolean canBeCountered() {
+        return false;
+    }
+
+    @Override
     public UseMovement getUseMovement(int level) {
         return UseMovement.slowed(MEDITATION_SPEED_MULTIPLIER);
     }
