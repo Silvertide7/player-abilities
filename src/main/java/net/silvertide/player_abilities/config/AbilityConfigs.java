@@ -400,9 +400,15 @@ public final class AbilityConfigs extends SimpleJsonResourceReloadListener {
     }
 
     public static Optional<AbilityResource> resource(ServerPlayer player, Ability ability, int level) {
-        return resource(ability, level).map(resource -> resource.withHoldTicks(
-                adjusted(ability, "adjustResourceHoldTicks", resource.holdTicks(), 0,
+        return resource(ability, level).map(resource -> resource
+                .withMaxValue(resourceMaxValue(player, ability, level, resource))
+                .withHoldTicks(adjusted(ability, "adjustResourceHoldTicks", resource.holdTicks(), 0,
                         resolved -> ability.adjustResourceHoldTicks(player, level, resolved))));
+    }
+
+    public static int resourceMaxValue(ServerPlayer player, Ability ability, int level, AbilityResource resource) {
+        return adjusted(ability, "adjustResourceMaxValue", resource.maxValue(), 1,
+                resolved -> ability.adjustResourceMaxValue(player, level, resolved));
     }
 
     private static int adjusted(Ability ability, String hookName, int resolved, int minimum, IntUnaryOperator hook) {

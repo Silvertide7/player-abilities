@@ -67,6 +67,7 @@ public final class PmmoCompat {
             return;
         }
         if (event.getEntity() instanceof ServerPlayer player) {
+            AbilityAPI.markPlayerLimitsStale(player);
             scheduleReconcile(player);
         }
     }

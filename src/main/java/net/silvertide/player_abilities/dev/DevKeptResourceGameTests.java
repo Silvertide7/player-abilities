@@ -296,12 +296,37 @@ public final class DevKeptResourceGameTests {
     }
 
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
-    public static void savedValueAboveTheMaxIsClampedOnLoad(GameTestHelper helper) {
+    public static void savedValueAboveTheMaxIsClampedOnTheFirstTickAfterLoad(GameTestHelper helper) {
         ServerPlayer player = playerHoldingSpoilsBountyAndTempo(helper);
         player.setData(AbilityAttachments.ABILITY_DATA, AbilityData.CODEC
                 .parse(NbtOps.INSTANCE, savedWithKeptEntry(player, "bounty", BOUNTY_MAX + 5)).getOrThrow());
         AbilityResources.restoreKeptAfterLoad(player);
+        tick(player);
         assertValues(helper, player, SPOILS_VALUE, BOUNTY_MAX, 0, "after loading a value above the max");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void savedValueAboveTheMaxIsKeptWhenTheMaxValueHookOnlyCatchesUpAfterLoad(GameTestHelper helper) {
+        ServerPlayer player = playerHoldingAFullReserve(helper);
+        PassiveAbility expansion = (PassiveAbility) devAbility("reserve_expansion");
+        int expandedMaxValue = ReserveAbility.MAX_VALUE + ReserveAbility.MAX_VALUE_GAINED_FROM_EXPANSION;
+        AbilityAPI.grant(player, TEST_GRANT_SOURCE, expansion);
+        AbilityAPI.setResourceValue(player, devAbility("reserve"), expandedMaxValue);
+        Tag saved = AbilityData.CODEC.encodeStart(NbtOps.INSTANCE, player.getData(AbilityAttachments.ABILITY_DATA))
+                .getOrThrow();
+        AbilityData loaded = AbilityData.CODEC.parse(NbtOps.INSTANCE, saved).getOrThrow();
+        loaded.removeGrant(TEST_GRANT_SOURCE, expansion);
+        player.setData(AbilityAttachments.ABILITY_DATA, loaded);
+        AbilityResources.restoreKeptAfterLoad(player);
+        helper.assertTrue(AbilityAPI.getResourceValue(player, devAbility("reserve")) == expandedMaxValue,
+                "the saved value was clamped on load, before the hook could see what raises the max");
+        helper.assertTrue(AbilityAPI.addResourceValue(player, devAbility("reserve"), 1) == expandedMaxValue,
+                "a gain before the first tick clamped the saved value to the max the hook reported too early");
+        loaded.setGrant(TEST_GRANT_SOURCE, expansion, AbilityAPI.MIN_LEVEL);
+        tick(player);
+        helper.assertTrue(AbilityAPI.getResourceValue(player, devAbility("reserve")) == expandedMaxValue,
+                "the saved value was clamped on the first tick although the max was raised by then");
         helper.succeed();
     }
 
@@ -399,6 +424,74 @@ public final class DevKeptResourceGameTests {
         kept.applySynced(ANY_COLORS, 5, 10, 0, 0, 0, true, List.of());
         kept.tickClientDisplay(IDLE_TICKS_BEFORE_HIDING);
         helper.assertTrue(kept.fadeAlpha() > 0, "kept resource did not show again on the next sync");
+        helper.succeed();
+    }
+
+    private static ServerPlayer playerHoldingAFullReserve(GameTestHelper helper) {
+        ServerPlayer player = FakePlayerFactory.get(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "reserve_test_player"));
+        AbilityAPI.grant(player, TEST_GRANT_SOURCE, devAbility("reserve"));
+        AbilityAPI.setResourceValue(player, devAbility("reserve"), ReserveAbility.MAX_VALUE);
+        tick(player);
+        return player;
+    }
+
+    private static void tick(ServerPlayer player) {
+        player.tickCount++;
+        AbilityAPI.serverTick(player);
+    }
+
+    private static boolean sentOneBarOf(List<SyncResourcePayload> sentPayloads, int value, int maxValue) {
+        return sentPayloads.size() == 1 && sentPayloads.getFirst().value() == value
+                && sentPayloads.getFirst().maxValue() == maxValue;
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void grantingAnAbilityTheMaxValueHookReadsGrowsTheBarOnTheNextTick(GameTestHelper helper) {
+        ServerPlayer player = playerHoldingAFullReserve(helper);
+        int expandedMaxValue = ReserveAbility.MAX_VALUE + ReserveAbility.MAX_VALUE_GAINED_FROM_EXPANSION;
+        helper.assertTrue(player.getAttributeValue(Attributes.ARMOR_TOUGHNESS) == ReserveAbility.ARMOR_TOUGHNESS_WHILE_FULL,
+                "the full reserve did not grant its armor toughness");
+        AbilityAPI.grant(player, TEST_GRANT_SOURCE, devAbility("reserve_expansion"));
+        List<SyncResourcePayload> sentOnTheNextTick = resourcePayloadsSentBy(player, () -> tick(player));
+        helper.assertTrue(sentOneBarOf(sentOnTheNextTick, ReserveAbility.MAX_VALUE, expandedMaxValue),
+                "the grown bar was not sent once on the next tick: " + sentOnTheNextTick);
+        helper.assertTrue(player.getAttributeValue(Attributes.ARMOR_TOUGHNESS) == 0,
+                "the reserve kept its full bar armor toughness after the bar grew past its value");
+        List<SyncResourcePayload> sentWhileUnchanged = resourcePayloadsSentBy(player, () -> tick(player));
+        helper.assertTrue(sentWhileUnchanged.isEmpty(), "an unchanged bar was sent again: " + sentWhileUnchanged);
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void revokingAnAbilityTheMaxValueHookReadsShrinksTheBarAndClampsItsValueOnTheNextTick(GameTestHelper helper) {
+        ServerPlayer player = playerHoldingAFullReserve(helper);
+        int expandedMaxValue = ReserveAbility.MAX_VALUE + ReserveAbility.MAX_VALUE_GAINED_FROM_EXPANSION;
+        AbilityAPI.grant(player, TEST_GRANT_SOURCE, devAbility("reserve_expansion"));
+        helper.assertTrue(AbilityAPI.setResourceValue(player, devAbility("reserve"), expandedMaxValue) == expandedMaxValue,
+                "the expanded reserve could not be filled");
+        tick(player);
+        AbilityAPI.revoke(player, TEST_GRANT_SOURCE, devAbility("reserve_expansion"));
+        List<SyncResourcePayload> sentOnTheNextTick = resourcePayloadsSentBy(player, () -> tick(player));
+        helper.assertTrue(sentOneBarOf(sentOnTheNextTick, ReserveAbility.MAX_VALUE, ReserveAbility.MAX_VALUE),
+                "the shrunk bar was not sent once on the next tick: " + sentOnTheNextTick);
+        helper.assertTrue(AbilityAPI.getResourceValue(player, devAbility("reserve")) == ReserveAbility.MAX_VALUE,
+                "the value was not clamped to the shrunk bar");
+        helper.assertTrue(player.getAttributeValue(Attributes.ARMOR_TOUGHNESS) == ReserveAbility.ARMOR_TOUGHNESS_WHILE_FULL,
+                "the clamped reserve is full but did not grant its armor toughness");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void switchingOffAPassiveTheMaxValueHookReadsShrinksTheBarOnTheNextTick(GameTestHelper helper) {
+        ServerPlayer player = playerHoldingAFullReserve(helper);
+        PassiveAbility expansion = (PassiveAbility) devAbility("reserve_expansion");
+        AbilityAPI.grant(player, TEST_GRANT_SOURCE, expansion);
+        tick(player);
+        AbilityAPI.setPassiveEnabled(player, expansion, false);
+        List<SyncResourcePayload> sentOnTheNextTick = resourcePayloadsSentBy(player, () -> tick(player));
+        helper.assertTrue(sentOneBarOf(sentOnTheNextTick, ReserveAbility.MAX_VALUE, ReserveAbility.MAX_VALUE),
+                "the shrunk bar was not sent once on the next tick: " + sentOnTheNextTick);
         helper.succeed();
     }
 }

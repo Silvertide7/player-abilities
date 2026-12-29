@@ -24,6 +24,10 @@ public record AbilityResource(int maxValue, int holdTicks, int decayIntervalTick
         return new AbilityResource(maxValue, 0, 0, colors, persistence);
     }
 
+    public AbilityResource withMaxValue(int newMaxValue) {
+        return new AbilityResource(newMaxValue, holdTicks, decayIntervalTicks, colors, persistence);
+    }
+
     public AbilityResource withHoldTicks(int newHoldTicks) {
         return new AbilityResource(maxValue, newHoldTicks, decayIntervalTicks, colors, persistence);
     }

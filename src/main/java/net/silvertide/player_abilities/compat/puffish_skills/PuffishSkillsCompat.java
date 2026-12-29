@@ -42,6 +42,7 @@ public final class PuffishSkillsCompat {
     }
 
     private static void onSkillChanged(ServerPlayer player, ResourceLocation category, String skill) {
+        AbilityAPI.markPlayerLimitsStale(player);
         SkillKey changedKey = new SkillKey(category, skill);
         for (Ability ability : AbilityRegistry.ABILITIES) {
             for (AbilityConfig.PuffishGrant grant : AbilityConfigs.puffishGrants(ability)) {

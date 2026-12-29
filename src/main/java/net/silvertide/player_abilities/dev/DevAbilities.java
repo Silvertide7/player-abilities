@@ -15,6 +15,7 @@ import net.silvertide.player_abilities.api.AbilityResourceColors;
 import net.silvertide.player_abilities.api.AbilityResourcePersistence;
 import net.silvertide.player_abilities.api.AbilityUseType;
 import net.silvertide.player_abilities.api.ActiveAbility;
+import net.silvertide.player_abilities.api.PassiveAbility;
 import net.silvertide.player_abilities.api.PlayerTriggers;
 import net.silvertide.player_abilities.api.ResourceAttributeGrant;
 import net.silvertide.player_abilities.api.UseMovement;
@@ -87,6 +88,11 @@ public final class DevAbilities {
                     new MomentumStrideAbility(momentum));
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "dash"), new DashAbility());
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "lucky_dash"), new LuckyDashAbility());
+            PassiveAbility reserveExpansion = new PassiveAbility() {
+            };
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "reserve_expansion"), reserveExpansion);
+            helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "reserve"),
+                    new ReserveAbility(reserveExpansion));
             StancePassiveAbility ironStance = new StancePassiveAbility(DevAuras.IRON_STANCE, true);
             StancePassiveAbility berserkStance = new StancePassiveAbility(DevAuras.BERSERK_STANCE, false);
             helper.register(ResourceLocation.fromNamespaceAndPath(DEV_NAMESPACE, "iron_stance"), ironStance);

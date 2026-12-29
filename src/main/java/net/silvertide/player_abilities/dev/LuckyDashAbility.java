@@ -15,11 +15,13 @@ public final class LuckyDashAbility extends ActiveAbility {
     static final int RECHARGE_TICKS = 100;
     static final int EFFECT_DURATION_TICKS = 60;
     static final int RESOURCE_HOLD_TICKS = 60;
+    static final int RESOURCE_MAX_VALUE = 5;
+    static final int LUCKY_MAX_VALUE_EXTENSION = 3;
     static final int LUCKY_COOLDOWN_REDUCTION_TICKS = 40;
     static final int LUCKY_EFFECT_EXTENSION_TICKS = 40;
     static final int LUCKY_HOLD_EXTENSION_TICKS = 40;
     static int maxChargesAdjustCallCount;
-    private static final AbilityResource LUCK_POOL = new AbilityResource(5, RESOURCE_HOLD_TICKS, 10,
+    private static final AbilityResource LUCK_POOL = new AbilityResource(RESOURCE_MAX_VALUE, RESOURCE_HOLD_TICKS, 10,
             new AbilityResourceColors(0xFF123A1A, 0xFF30C050, 0xFF90FFA0));
 
     @Override
@@ -61,6 +63,11 @@ public final class LuckyDashAbility extends ActiveAbility {
     @Override
     public Optional<AbilityResource> getResource(int level) {
         return Optional.of(LUCK_POOL);
+    }
+
+    @Override
+    public int adjustResourceMaxValue(ServerPlayer player, int level, int resolvedMaxValue) {
+        return isLucky(player) ? resolvedMaxValue + LUCKY_MAX_VALUE_EXTENSION : resolvedMaxValue;
     }
 
     @Override

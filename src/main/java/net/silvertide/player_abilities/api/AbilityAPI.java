@@ -60,7 +60,7 @@ public final class AbilityAPI {
             TagKey.create(Registries.DAMAGE_TYPE, PlayerAbilities.id("does_not_interrupt_use"));
     private static final String PASSIVE_MODIFIER_KIND = "passive";
     private static final int PROTECTED_STRUCTURE_CHECK_INTERVAL_TICKS = 10;
-    private static final int CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS = 100;
+    private static final int PLAYER_LIMIT_RECONCILE_INTERVAL_TICKS = 100;
     private static final Set<FiringTrigger> FIRING_TRIGGERS = new HashSet<>();
 
     private record FiringTrigger(UUID playerId, TriggeredAbility<?> ability) {
@@ -124,6 +124,7 @@ public final class AbilityAPI {
         if (effectiveBefore == effectiveAfter) {
             return;
         }
+        abilityData.markPlayerLimitsStale();
         if (effectiveAfter == 0) {
             hideIndicator(player, ability);
         } else if (ability instanceof GatedAbility gated) {
@@ -285,9 +286,11 @@ public final class AbilityAPI {
             recordWhetherRestrictedByAStructure(player, abilityData);
         }
         switchAbilitiesOffWhereRestricted(player, abilityData);
-        if (abilityData.areChargeLimitsStale() || player.tickCount % CHARGE_LIMIT_RECONCILE_INTERVAL_TICKS == 0) {
+        if (abilityData.arePlayerLimitsStale() || player.tickCount % PLAYER_LIMIT_RECONCILE_INTERVAL_TICKS == 0) {
             refreshChargeLimits(player, abilityData);
-            abilityData.clearChargeLimitsStale();
+            List<Ability> resourcesToResize = AbilityResources.holdersWhosePlayerMaxValueChanged(player, abilityData);
+            abilityData.clearPlayerLimitsStale();
+            AbilityResources.resizeToPlayerMaxValue(player, abilityData, resourcesToResize);
         }
         for (GatedAbility becameUsable : abilityData.tickCooldowns()) {
             announceReadyIfUsable(player, abilityData, becameUsable);
@@ -365,6 +368,7 @@ public final class AbilityAPI {
         if (level == 0) {
             return;
         }
+        abilityData.markPlayerLimitsStale();
         if (isOff) {
             hideIndicator(player, ability);
         }
@@ -927,6 +931,7 @@ public final class AbilityAPI {
         if (!abilityData.setPassiveDisabled(passive, !enabled)) {
             return false;
         }
+        abilityData.markPlayerLimitsStale();
         int level = abilityData.getEffectiveLevel(passive);
         if (level > 0 && !isOffHere) {
             if (enabled) {
@@ -1057,8 +1062,13 @@ public final class AbilityAPI {
         return applyCooldownAttribute(player, AbilityConfigs.cooldownTicks(player, ability, level));
     }
 
+    public static void markPlayerLimitsStale(ServerPlayer player) {
+        getData(player).markPlayerLimitsStale();
+    }
+
+    @Deprecated(since = "1.16.0", forRemoval = true)
     public static void markChargeLimitsStale(ServerPlayer player) {
-        getData(player).markChargeLimitsStale();
+        markPlayerLimitsStale(player);
     }
 
     @ApiStatus.Internal

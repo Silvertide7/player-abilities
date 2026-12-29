@@ -87,7 +87,7 @@ public class AbilityData {
     @Nullable
     private List<TriggeredGrant> cachedTriggeredGrants;
     private int cachedTriggeredGeneration = -1;
-    private boolean chargeLimitsStale;
+    private boolean playerLimitsStale;
     @Nullable
     private ActiveAbility selected;
     @Nullable
@@ -297,16 +297,16 @@ public class AbilityData {
         cachedTriggeredGrants = null;
     }
 
-    public void markChargeLimitsStale() {
-        chargeLimitsStale = true;
+    public void markPlayerLimitsStale() {
+        playerLimitsStale = true;
     }
 
-    public boolean areChargeLimitsStale() {
-        return chargeLimitsStale;
+    public boolean arePlayerLimitsStale() {
+        return playerLimitsStale;
     }
 
-    public void clearChargeLimitsStale() {
-        chargeLimitsStale = false;
+    public void clearPlayerLimitsStale() {
+        playerLimitsStale = false;
     }
 
     public List<TriggeredGrant> getTriggeredGrants() {

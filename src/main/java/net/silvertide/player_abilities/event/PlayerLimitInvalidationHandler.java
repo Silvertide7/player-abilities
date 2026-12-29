@@ -14,15 +14,15 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.AbilityAPI;
 
 @EventBusSubscriber(modid = PlayerAbilities.MOD_ID)
-public final class ChargeLimitInvalidationHandler {
-    private ChargeLimitInvalidationHandler() {
+public final class PlayerLimitInvalidationHandler {
+    private PlayerLimitInvalidationHandler() {
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void markStaleIfAttributesChangedSinceLastTick(PlayerTickEvent.Pre event) {
         if (event.getEntity() instanceof ServerPlayer player
                 && !player.getAttributes().getAttributesToUpdate().isEmpty()) {
-            AbilityAPI.markChargeLimitsStale(player);
+            AbilityAPI.markPlayerLimitsStale(player);
         }
     }
 
@@ -44,7 +44,7 @@ public final class ChargeLimitInvalidationHandler {
     @SubscribeEvent
     public static void onEquipmentChanged(LivingEquipmentChangeEvent event) {
         if (event.getEntity() instanceof ServerPlayer player && !onlyDurabilityOrCountChanged(event.getFrom(), event.getTo())) {
-            AbilityAPI.markChargeLimitsStale(player);
+            AbilityAPI.markPlayerLimitsStale(player);
         }
     }
 
@@ -56,7 +56,7 @@ public final class ChargeLimitInvalidationHandler {
 
     private static void markStaleIfServerPlayer(Entity entity) {
         if (entity instanceof ServerPlayer player) {
-            AbilityAPI.markChargeLimitsStale(player);
+            AbilityAPI.markPlayerLimitsStale(player);
         }
     }
 }

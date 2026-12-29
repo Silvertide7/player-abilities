@@ -21,6 +21,8 @@ import net.silvertide.player_abilities.PlayerAbilities;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityAttributes;
 import net.silvertide.player_abilities.api.AbilityRegistry;
+import net.silvertide.player_abilities.api.AbilityResourceAmount;
+import net.silvertide.player_abilities.api.AbilityResourceCost;
 import net.silvertide.player_abilities.api.ActiveAbility;
 import net.silvertide.player_abilities.api.Cooldown;
 import net.silvertide.player_abilities.data.AbilityAttachments;
@@ -98,6 +100,29 @@ public final class DevPlayerAdjustGameTests {
                 == LuckyDashAbility.EFFECT_DURATION_TICKS, "effect duration changed without an adjustment");
         helper.assertTrue(holdTicksRemaining(player) == LuckyDashAbility.RESOURCE_HOLD_TICKS,
                 "resource hold changed without an adjustment");
+        helper.assertTrue(AbilityAPI.getResourceMaxValue(player, luckyDash()) == LuckyDashAbility.RESOURCE_MAX_VALUE,
+                "resource max changed without an adjustment");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void adjustedResourceMaxValueHoldsMoreAndLosingItClampsTheValueOnTheNextTick(GameTestHelper helper) {
+        ServerPlayer player = settledPlayerWithLuckyDash(helper, true);
+        int adjustedMaxValue = LuckyDashAbility.RESOURCE_MAX_VALUE + LuckyDashAbility.LUCKY_MAX_VALUE_EXTENSION;
+        AbilityResourceCost fullBarCost = new AbilityResourceCost(luckyDash(), AbilityResourceAmount.FULL,
+                AbilityResourceAmount.NONE);
+        helper.assertTrue(AbilityAPI.getResourceMaxValue(player, luckyDash()) == adjustedMaxValue,
+                "resource max was not raised");
+        AbilityAPI.setResourceValue(player, luckyDash(), LuckyDashAbility.RESOURCE_MAX_VALUE);
+        helper.assertTrue(!AbilityAPI.meetsResourceCost(player, fullBarCost),
+                "a full bar cost was met at the unadjusted max");
+        helper.assertTrue(AbilityAPI.setResourceValue(player, luckyDash(), Integer.MAX_VALUE) == adjustedMaxValue,
+                "the value was not clamped to the adjusted max");
+        helper.assertTrue(AbilityAPI.meetsResourceCost(player, fullBarCost), "a full bar cost was not met at the adjusted max");
+        setLucky(player, false);
+        tickLikeTheServer(player);
+        helper.assertTrue(AbilityAPI.getResourceValue(player, luckyDash()) == LuckyDashAbility.RESOURCE_MAX_VALUE,
+                "losing the adjustment did not clamp the value on the next tick");
         helper.succeed();
     }
 
@@ -219,7 +244,7 @@ public final class DevPlayerAdjustGameTests {
     }
 
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
-    public static void effectChangesMarkChargeLimitsStaleWithoutAnAttributeCheck(GameTestHelper helper) {
+    public static void effectChangesMarkPlayerLimitsStaleWithoutAnAttributeCheck(GameTestHelper helper) {
         ServerPlayer player = settledPlayerWithLuckyDash(helper, false);
         player.addEffect(new MobEffectInstance(MobEffects.LUCK, LUCK_EFFECT_DURATION_TICKS));
         player.getAttributes().getAttributesToUpdate().clear();
@@ -234,11 +259,11 @@ public final class DevPlayerAdjustGameTests {
     }
 
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
-    public static void markChargeLimitsStaleRefreshesOnTheNextTick(GameTestHelper helper) {
+    public static void markingPlayerLimitsStaleRefreshesChargeLimitsOnTheNextTick(GameTestHelper helper) {
         ServerPlayer player = settledPlayerWithLuckyDash(helper, false);
         int callsBefore = LuckyDashAbility.maxChargesAdjustCallCount;
-        AbilityAPI.markChargeLimitsStale(player);
-        AbilityAPI.markChargeLimitsStale(player);
+        AbilityAPI.markPlayerLimitsStale(player);
+        AbilityAPI.markPlayerLimitsStale(player);
         tickLikeTheServer(player);
         helper.assertTrue(LuckyDashAbility.maxChargesAdjustCallCount == callsBefore + 1,
                 "repeated marks did not collapse into one refresh");

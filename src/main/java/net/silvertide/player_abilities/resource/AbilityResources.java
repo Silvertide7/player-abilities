@@ -30,7 +30,7 @@ public final class AbilityResources {
     }
 
     public static int maxValue(Player player, Ability ability) {
-        return configuredResource(ability, holderLevel(getData(player), ability)).map(AbilityResource::maxValue).orElse(0);
+        return maxValue(player, getData(player), ability);
     }
 
     public static boolean meetsCost(Player player, AbilityResourceCost cost) {
@@ -38,32 +38,33 @@ public final class AbilityResources {
             return true;
         }
         AbilityData abilityData = getData(player);
-        Optional<AbilityResource> resource = configuredResource(cost.holder(), holderLevel(abilityData, cost.holder()));
-        return resource.isPresent() && abilityData.getResourceValue(cost.holder())
-                >= cost.required().resolve(resource.get().maxValue());
+        int maxValue = maxValue(player, abilityData, cost.holder());
+        return maxValue > 0 && abilityData.getResourceValue(cost.holder()) >= cost.required().resolve(maxValue);
     }
 
     public static void payCost(ServerPlayer player, AbilityResourceCost cost) {
-        configuredResource(cost.holder(), holderLevel(getData(player), cost.holder())).ifPresent(resource -> {
-            if (cost.consumed().isNone()) {
-                showOnHud(player, cost.holder());
-            } else {
-                addValue(player, cost.holder(), -cost.consumed().resolve(resource.maxValue()));
-            }
-        });
+        int maxValue = maxValue(player, getData(player), cost.holder());
+        if (maxValue == 0) {
+            return;
+        }
+        if (cost.consumed().isNone()) {
+            showOnHud(player, cost.holder());
+        } else {
+            addValue(player, cost.holder(), -cost.consumed().resolve(maxValue));
+        }
     }
 
     public static void showOnHud(ServerPlayer player, Ability ability) {
         AbilityData abilityData = getData(player);
         int level = holderLevel(abilityData, ability);
-        Optional<AbilityResource> keptResource = configuredResource(ability, level)
-                .filter(resource -> resource.persistence().survivesLogout());
-        if (keptResource.isEmpty()) {
+        boolean isKept = configuredResource(ability, level)
+                .filter(resource -> resource.persistence().survivesLogout()).isPresent();
+        if (!isKept) {
             return;
         }
         AbilityResourceState state = abilityData.getResourceState(ability);
         if (state == null) {
-            AbilitySync.syncResourceShownEmpty(player, ability, level, keptResource.get().maxValue());
+            AbilitySync.syncResourceShownEmpty(player, ability, level, maxValue(player, abilityData, ability));
         } else {
             AbilitySync.syncResource(player, ability, state);
         }
@@ -99,11 +100,10 @@ public final class AbilityResources {
         AbilityData abilityData = getData(player);
         int level = holderLevel(abilityData, ability);
         AbilityResourceState state = abilityData.getResourceState(ability);
-        Optional<AbilityResource> resource = configuredResource(ability, level);
-        if (resource.isEmpty()) {
+        if (configuredResource(ability, level).isEmpty()) {
             clear(player, abilityData, ability);
         } else if (state != null) {
-            ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), resource.get().maxValue());
+            ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), state.getMaxValue());
         }
     }
 
@@ -137,18 +137,24 @@ public final class AbilityResources {
                 continue;
             }
             int level = holderLevel(abilityData, ability);
+            int savedValue = state.getValue();
             Optional<AbilityResource> keptResource = configuredResource(player, ability, level)
-                    .filter(resource -> resource.persistence().survivesLogout());
-            int restoredValue = keptResource.map(resource -> clampToMaxValue(resource, state.getValue())).orElse(0);
-            if (restoredValue == 0) {
+                    .filter(resource -> resource.persistence().survivesLogout())
+                    .map(resource -> withRoomForValueUntilTheNextResize(resource, savedValue));
+            if (keptResource.isEmpty()) {
                 clear(player, abilityData, ability);
                 continue;
             }
-            state.store(restoredValue, level, keptResource.get());
+            state.store(savedValue, level, keptResource.get());
             state.restartHold(keptResource.get());
-            ResourceAttributeModifiers.refresh(player, ability, state, restoredValue, keptResource.get().maxValue());
-            notifyChanged(player, ability, level, 0, restoredValue);
+            ResourceAttributeModifiers.refresh(player, ability, state, savedValue, keptResource.get().maxValue());
+            notifyChanged(player, ability, level, 0, savedValue);
         }
+        abilityData.markPlayerLimitsStale();
+    }
+
+    private static AbilityResource withRoomForValueUntilTheNextResize(AbilityResource resource, int value) {
+        return value > resource.maxValue() ? resource.withMaxValue(value) : resource;
     }
 
     public static void reclampToLevel(ServerPlayer player, Ability ability, int level) {
@@ -161,9 +167,31 @@ public final class AbilityResources {
             int level = holderLevel(abilityData, ability);
             reclampToLevel(player, abilityData, ability, level);
             AbilityResourceState state = abilityData.getResourceState(ability);
-            Optional<AbilityResource> resource = configuredResource(ability, level);
+            if (state != null && configuredResource(ability, level).isPresent()) {
+                ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), state.getMaxValue());
+            }
+        }
+    }
+
+    public static List<Ability> holdersWhosePlayerMaxValueChanged(ServerPlayer player, AbilityData abilityData) {
+        if (abilityData.getResourcesOldestGainFirst().isEmpty()) {
+            return List.of();
+        }
+        return heldAbilities(abilityData).stream().filter(ability -> {
+            int playerMaxValue = maxValue(player, abilityData, ability);
+            AbilityResourceState state = abilityData.getResourceState(ability);
+            return state != null && playerMaxValue > 0 && playerMaxValue != state.getMaxValue();
+        }).toList();
+    }
+
+    public static void resizeToPlayerMaxValue(ServerPlayer player, AbilityData abilityData, List<Ability> holders) {
+        for (Ability ability : holders) {
+            AbilityResourceState state = abilityData.getResourceState(ability);
+            int level = holderLevel(abilityData, ability);
+            Optional<AbilityResource> resource = configuredResource(player, ability, level);
             if (state != null && resource.isPresent()) {
-                ResourceAttributeModifiers.refresh(player, ability, state, state.getValue(), resource.get().maxValue());
+                storeValue(player, abilityData, ability, level, resource.get(),
+                        clampToMaxValue(resource.get(), state.getValue()), false);
             }
         }
     }
@@ -172,9 +200,8 @@ public final class AbilityResources {
         AbilityData abilityData = getData(player);
         for (Ability holder : ResourceAttributeModifiers.otherHoldersReadBy(reader)) {
             AbilityResourceState state = abilityData.getResourceState(holder);
-            Optional<AbilityResource> resource = configuredResource(holder, holderLevel(abilityData, holder));
-            if (state != null && resource.isPresent()) {
-                ResourceAttributeModifiers.refresh(player, holder, state, state.getValue(), resource.get().maxValue());
+            if (state != null && configuredResource(holder, holderLevel(abilityData, holder)).isPresent()) {
+                ResourceAttributeModifiers.refresh(player, holder, state, state.getValue(), state.getMaxValue());
             }
         }
     }
@@ -210,6 +237,10 @@ public final class AbilityResources {
             return 0;
         }
         int oldValue = abilityData.getResourceValue(ability);
+        boolean isAwaitingAResizeToASmallerMaxValue = oldValue > resource.get().maxValue();
+        if (isGain && isAwaitingAResizeToASmallerMaxValue) {
+            return oldValue;
+        }
         int newValue = clampToMaxValue(resource.get(), requestedValue);
         boolean restartsHold = newValue > oldValue || (isGain && newValue > 0);
         if (newValue != oldValue || restartsHold) {
@@ -267,13 +298,16 @@ public final class AbilityResources {
         AbilityResourceState state = newValue > oldValue ? abilityData.getOrCreateResourceAsNewestGain(ability)
                 : abilityData.getResourceState(ability);
         boolean levelChanged = oldValue > 0 && state.getLevel() != level;
+        boolean maxValueChanged = state.getMaxValue() != resource.maxValue();
         state.store(newValue, level, resource);
         if (restartsHold) {
             state.restartHold(resource);
         }
         AbilitySync.syncResource(player, ability, state);
-        if (newValue != oldValue || levelChanged) {
+        if (newValue != oldValue || levelChanged || maxValueChanged) {
             ResourceAttributeModifiers.refresh(player, ability, state, newValue, resource.maxValue());
+        }
+        if (newValue != oldValue || levelChanged) {
             notifyChanged(player, ability, level, oldValue, newValue);
         }
     }
@@ -308,6 +342,19 @@ public final class AbilityResources {
             return level;
         }
         return AbilityConfigs.resourcePersistence(ability, level).survivesLogout() ? level : 0;
+    }
+
+    private static int maxValue(Player player, AbilityData abilityData, Ability ability) {
+        int level = holderLevel(abilityData, ability);
+        Optional<AbilityResource> resource = configuredResource(ability, level);
+        if (resource.isEmpty()) {
+            return 0;
+        }
+        if (player instanceof ServerPlayer serverPlayer) {
+            return AbilityConfigs.resourceMaxValue(serverPlayer, ability, level, resource.get());
+        }
+        AbilityResourceState stateSyncedFromServer = abilityData.getResourceState(ability);
+        return stateSyncedFromServer == null ? resource.get().maxValue() : stateSyncedFromServer.getMaxValue();
     }
 
     private static Optional<AbilityResource> configuredResource(Ability ability, int level) {

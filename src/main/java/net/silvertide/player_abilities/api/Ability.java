@@ -74,6 +74,10 @@ public abstract class Ability {
         return Optional.empty();
     }
 
+    public int adjustResourceMaxValue(ServerPlayer player, int level, int resolvedMaxValue) {
+        return resolvedMaxValue;
+    }
+
     public int adjustResourceHoldTicks(ServerPlayer player, int level, int resolvedTicks) {
         return resolvedTicks;
     }
