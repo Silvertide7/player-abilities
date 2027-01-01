@@ -164,6 +164,8 @@ dependencies {
 
     compileOnly "io.redspace:irons_spellbooks:${irons_spells_version}"
     localRuntime "io.redspace:irons_spellbooks:${irons_spells_version}"
+    compileOnly "io.redspace:skillcasting:${skillcasting_version}"
+    localRuntime "io.redspace:skillcasting:${skillcasting_version}"
     localRuntime "io.redspace:irons_lib:${irons_lib_version}"
     localRuntime "software.bernie.geckolib:geckolib-neoforge-${minecraft_version}:${geckolib_version}"
     compileOnly "dev.kosmx.player-anim:player-animation-lib-forge:${player_animator_version}"
@@ -184,6 +186,7 @@ var generateModMetadata = tasks.register("generateModMetadata", ProcessResources
             pmmo_version_range     : pmmo_version_range,
             puffish_skills_version_range: puffish_skills_version_range,
             irons_spellbooks_version_range: irons_spellbooks_version_range,
+            skillcasting_version_range: skillcasting_version_range,
             structure_shield_version_range: structure_shield_version_range,
             mod_id                 : mod_id,
             mod_name               : mod_name,

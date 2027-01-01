@@ -3,17 +3,22 @@ package net.silvertide.player_abilities.dev;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.JsonOps;
-import io.redspace.ironsspellbooks.api.events.CounterSpellEvent;
-import io.redspace.ironsspellbooks.api.events.SpellPreCastEvent;
-import io.redspace.ironsspellbooks.api.magic.MagicData;
-import io.redspace.ironsspellbooks.api.registry.SchoolRegistry;
-import io.redspace.ironsspellbooks.api.spells.CastSource;
+import io.redspace.ironsspellbooks.data.MagicData;
+import io.redspace.ironsspellbooks.registries.SpellRegistry;
+import io.redspace.skillcasting.cast.CastContext;
+import io.redspace.skillcasting.cast.CastEndReason;
+import io.redspace.skillcasting.cast.CastSource;
+import io.redspace.skillcasting.cast.CasterRef;
+import io.redspace.skillcasting.cast.SkillcastingManager;
+import io.redspace.skillcasting.cast.VirtualCasterRef;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.GameType;
+import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.damagesource.DamageContainer;
 import net.neoforged.neoforge.event.entity.living.LivingDamageEvent;
@@ -29,6 +34,7 @@ import net.silvertide.player_abilities.config.AbilityConfig;
 import net.silvertide.player_abilities.config.AbilityConfigs;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 import net.silvertide.player_abilities.data.ActiveUse;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.Optional;
 import java.util.UUID;
@@ -39,7 +45,9 @@ public final class DevSpellCastGameTests {
     private static final String EMPTY_TEMPLATE = "empty";
     private static final ResourceLocation TEST_GRANT_SOURCE =
             ResourceLocation.fromNamespaceAndPath(DevAbilities.DEV_NAMESPACE, "spell_cast_test");
-    private static final String FIREBALL_SPELL_ID = "irons_spellbooks:fireball";
+    private static final int SPELL_LEVEL = 1;
+    private static final float YAW_FACING_POSITIVE_Z = 0.0f;
+    private static final float LEVEL_PITCH = 0.0f;
     private static final float FULL_MANA = 100.0f;
     private static final float DAMAGE_AMOUNT = 2.0f;
 
@@ -72,7 +80,7 @@ public final class DevSpellCastGameTests {
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, devAbility("soul_shards"));
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, soulBurst());
         AbilityAPI.setResourceValue(player, devAbility("soul_shards"), SoulBurstAbility.SOUL_SHARDS_COST);
-        MagicData.getPlayerMagicData(player).setMana(FULL_MANA);
+        MagicData.get(player).setMana(FULL_MANA);
         return player;
     }
 
@@ -90,9 +98,41 @@ public final class DevSpellCastGameTests {
         return player.getData(AbilityAttachments.ABILITY_DATA).getActiveUse().flatMap(ActiveUse::getAnimationId);
     }
 
+    private static boolean beginCastingFireball(ServerPlayer player) {
+        CasterRef caster = CasterRef.entity(player);
+        return SkillcastingManager.initiateCast(caster, SkillcastingManager.buildCastContext(caster,
+                SpellRegistry.FIREBALL_SPELL, SPELL_LEVEL, CastSource.EMPTY));
+    }
+
+    private static void stopCasting(CasterRef caster) {
+        SkillcastingManager.cancelCast(caster, CastEndReason.INTERRUPTED);
+    }
+
     private static boolean isFireballRefusedFor(ServerPlayer player) {
-        return NeoForge.EVENT_BUS.post(new SpellPreCastEvent(player, FIREBALL_SPELL_ID, 1,
-                SchoolRegistry.FIRE.get(), CastSource.SPELLBOOK)).isCanceled();
+        boolean wasRefused = !beginCastingFireball(player);
+        stopCasting(CasterRef.entity(player));
+        return wasRefused;
+    }
+
+    private static boolean isFireballWithoutACastingEntityRefused(GameTestHelper helper, @Nullable Entity owner) {
+        Optional<VirtualCasterRef> caster = SkillcastingManager.castAt(helper.getLevel(), helper.absoluteVec(new Vec3(1.5, 2, 1.5)),
+                new Vec3(0, 1, 0), SpellRegistry.FIREBALL_SPELL, SPELL_LEVEL, CastSource.EMPTY, owner);
+        caster.ifPresent(DevSpellCastGameTests::stopCasting);
+        return caster.isEmpty();
+    }
+
+    private static void castCounterspellAt(GameTestHelper helper, ServerPlayer target) {
+        ServerPlayer counterspeller = FakePlayerFactory.get(helper.getLevel(),
+                new GameProfile(UUID.randomUUID(), "counterspeller"));
+        Vec3 counterspellerPosition = helper.absoluteVec(new Vec3(1.5, 2, 0.5));
+        counterspeller.moveTo(counterspellerPosition.x, counterspellerPosition.y, counterspellerPosition.z,
+                YAW_FACING_POSITIVE_Z, LEVEL_PITCH);
+        target.setPos(counterspellerPosition.add(0, 0, 2));
+        helper.getLevel().addNewPlayer(target);
+        CastContext counterspell = SkillcastingManager.buildCastContext(CasterRef.entity(counterspeller),
+                SpellRegistry.COUNTERSPELL_SPELL, SPELL_LEVEL, CastSource.EMPTY);
+        SpellRegistry.COUNTERSPELL_SPELL.get().onCast(helper.getLevel(), counterspell);
+        helper.getLevel().removePlayerImmediately(target, Entity.RemovalReason.DISCARDED);
     }
 
     private static void damageAndTick(ServerPlayer player, DamageSource damage) {
@@ -104,9 +144,9 @@ public final class DevSpellCastGameTests {
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
     public static void abilityIsRefusedWhileCastingASpell(GameTestHelper helper) {
         ServerPlayer player = playerAbleToSoulBurst(helper);
-        MagicData.getPlayerMagicData(player).getSyncedData().setIsCasting(true, FIREBALL_SPELL_ID, 1, "");
+        helper.assertTrue(beginCastingFireball(player), "fireball was refused with no ability in use");
         helper.assertTrue(!AbilityAPI.use(player, soulBurst()), "ability began during a spell cast");
-        MagicData.getPlayerMagicData(player).getSyncedData().setIsCasting(false, "", 0, "");
+        stopCasting(CasterRef.entity(player));
         helper.assertTrue(AbilityAPI.use(player, soulBurst()), "ability was refused after the spell cast ended");
         helper.succeed();
     }
@@ -116,9 +156,10 @@ public final class DevSpellCastGameTests {
         ActiveAbility soulMend = activeDevAbility("soul_mend");
         ServerPlayer player = playerAbleToSoulBurst(helper);
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, soulMend);
-        MagicData.getPlayerMagicData(player).getSyncedData().setIsCasting(true, FIREBALL_SPELL_ID, 1, "");
+        helper.assertTrue(beginCastingFireball(player), "fireball was refused with no ability in use");
         helper.assertTrue(!AbilityAPI.use(player, soulMend), "instant ability was used during a spell cast");
-        helper.assertTrue(MagicData.getPlayerMagicData(player).getMana() == FULL_MANA, "a refused ability spent mana");
+        helper.assertTrue(MagicData.get(player).getMana() == FULL_MANA, "a refused ability spent mana");
+        stopCasting(CasterRef.entity(player));
         helper.succeed();
     }
 
@@ -134,12 +175,28 @@ public final class DevSpellCastGameTests {
     }
 
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void spellCastByNoEntityIsAllowed(GameTestHelper helper) {
+        helper.assertTrue(!isFireballWithoutACastingEntityRefused(helper, null), "a spell with no entity behind it was refused");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void spellCastOnBehalfOfAPlayerUsingAnAbilityIsAllowed(GameTestHelper helper) {
+        ServerPlayer player = playerChargingSoulBurst(helper);
+        helper.getLevel().addNewPlayer(player);
+        boolean wasRefused = isFireballWithoutACastingEntityRefused(helper, player);
+        helper.getLevel().removePlayerImmediately(player, Entity.RemovalReason.DISCARDED);
+        helper.assertTrue(!wasRefused, "a spell the player owns but is not casting was refused");
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
     public static void counterspellCancelsTheUseAndCostsOnlyTheCooldown(GameTestHelper helper) {
         ServerPlayer player = playerChargingSoulBurst(helper);
-        NeoForge.EVENT_BUS.post(new CounterSpellEvent(player, player));
+        castCounterspellAt(helper, player);
         helper.assertTrue(!isUsing(player), "counterspell left the use running");
         helper.assertTrue(AbilityAPI.getCooldown(player, soulBurst()).isPresent(), "counterspell did not start the cooldown");
-        helper.assertTrue(MagicData.getPlayerMagicData(player).getMana() == FULL_MANA, "a countered use spent mana");
+        helper.assertTrue(MagicData.get(player).getMana() == FULL_MANA, "a countered use spent mana");
         helper.assertTrue(AbilityAPI.getResourceValue(player, devAbility("soul_shards")) == SoulBurstAbility.SOUL_SHARDS_COST,
                 "a countered use spent soul shards");
         helper.succeed();
@@ -176,7 +233,7 @@ public final class DevSpellCastGameTests {
         ServerPlayer player = playerAbleToSoulBurst(helper);
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, meditation);
         helper.assertTrue(AbilityAPI.use(player, meditation), "meditation was refused");
-        NeoForge.EVENT_BUS.post(new CounterSpellEvent(player, player));
+        castCounterspellAt(helper, player);
         helper.assertTrue(isUsing(player), "counterspell cancelled an ability that cannot be countered");
         helper.assertTrue(AbilityAPI.getCooldown(player, meditation).isEmpty(), "counterspell put it on cooldown");
         helper.succeed();
@@ -191,7 +248,7 @@ public final class DevSpellCastGameTests {
                         .equals(Optional.of(ResourceLocation.fromNamespaceAndPath("irons_spellbooks", "kneeling_prayer"))),
                 "use_animation from the datapack was not used");
         ServerPlayer player = playerChannelling(helper, wardedFocus);
-        NeoForge.EVENT_BUS.post(new CounterSpellEvent(player, player));
+        castCounterspellAt(helper, player);
         helper.assertTrue(isUsing(player), "can_be_countered from the datapack was not used");
         helper.succeed();
     }
@@ -200,7 +257,7 @@ public final class DevSpellCastGameTests {
     public static void counterspellTakesOneChargeFromAnAbilityWithSeveral(GameTestHelper helper) {
         ActiveAbility twinFocus = activeDevAbility("twin_focus");
         ServerPlayer player = playerChannelling(helper, twinFocus);
-        NeoForge.EVENT_BUS.post(new CounterSpellEvent(player, player));
+        castCounterspellAt(helper, player);
         helper.assertTrue(!isUsing(player), "counterspell left the use running");
         helper.assertTrue(AbilityAPI.getCharges(player, twinFocus) == 1,
                 "charges after one counterspell were " + AbilityAPI.getCharges(player, twinFocus));
@@ -228,7 +285,7 @@ public final class DevSpellCastGameTests {
     @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
     public static void counterspellDoesNothingToAPlayerNotUsingAnAbility(GameTestHelper helper) {
         ServerPlayer player = playerAbleToSoulBurst(helper);
-        NeoForge.EVENT_BUS.post(new CounterSpellEvent(player, player));
+        castCounterspellAt(helper, player);
         helper.assertTrue(AbilityAPI.getCooldown(player, soulBurst()).isEmpty(), "counterspell started a cooldown with nothing in use");
         helper.succeed();
     }

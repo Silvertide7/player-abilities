@@ -1,15 +1,16 @@
 package net.silvertide.player_abilities.compat.irons_spellbooks;
 
-import io.redspace.ironsspellbooks.api.events.CounterSpellEvent;
-import io.redspace.ironsspellbooks.api.events.SpellPreCastEvent;
-import io.redspace.ironsspellbooks.api.magic.MagicData;
+import io.redspace.ironsspellbooks.data.MagicData;
+import io.redspace.ironsspellbooks.data.ManaChangeSource;
+import io.redspace.ironsspellbooks.events.CounterSpellEvent;
 import io.redspace.ironsspellbooks.network.SyncManaPacket;
+import io.redspace.skillcasting.cast.SkillcastingData;
+import io.redspace.skillcasting.event.SkillCastEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.neoforged.bus.api.EventPriority;
 import net.neoforged.fml.ModList;
 import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.network.PacketDistributor;
 import net.silvertide.player_abilities.api.AbilityAPI;
 import net.silvertide.player_abilities.api.AbilityUse;
 import net.silvertide.player_abilities.api.ActiveAbility;
@@ -52,25 +53,23 @@ public final class IronsSpellbooksCompat {
         }
 
         private static void refuseAbilityWhileCastingASpell(AbilityPerformEvent event) {
-            if (event.getAbility() instanceof ActiveAbility && MagicData.getPlayerMagicData(event.getEntity()).isCasting()) {
+            if (event.getAbility() instanceof ActiveAbility && SkillcastingData.get(event.getEntity()).isCasting()) {
                 event.setCanceled(true);
                 event.getEntity().displayClientMessage(Component.translatable("message.player_abilities.cannot_use_while_casting_spell",
                         Component.translatable(event.getAbility().getDescriptionId())), true);
             }
         }
 
-        private static void refuseSpellWhileUsingAnAbility(SpellPreCastEvent event) {
-            if (event.getEntity() instanceof ServerPlayer player) {
-                useStillInProgress(player).ifPresent(use -> {
-                    event.setCanceled(true);
-                    player.displayClientMessage(Component.translatable("message.player_abilities.cannot_cast_spell_while_using",
-                            Component.translatable(use.getAbility().getDescriptionId())), true);
-                });
+        private static void refuseSpellWhileUsingAnAbility(SkillCastEvent.PreCast event) {
+            if (event.getCastContext().caster().get() instanceof ServerPlayer player) {
+                useStillInProgress(player).ifPresent(use ->
+                        event.cancelWithMessage(Component.translatable("message.player_abilities.cannot_cast_spell_while_using",
+                                Component.translatable(use.getAbility().getDescriptionId()))));
             }
         }
 
-        private static void cancelUseOfCounterspelledPlayer(CounterSpellEvent event) {
-            if (event.target instanceof ServerPlayer player) {
+        private static void cancelUseOfCounterspelledPlayer(CounterSpellEvent.Pre event) {
+            if (event.getTarget().get() instanceof ServerPlayer player) {
                 useStillInProgress(player).filter(use -> AbilityConfigs.canBeCountered(use.getAbility())).ifPresent(use -> {
                     AbilityAPI.cancelUse(player);
                     AbilityAPI.spendCharge(player, use.getAbility());
@@ -85,13 +84,12 @@ public final class IronsSpellbooksCompat {
         }
 
         private static float getMana(ServerPlayer player) {
-            return MagicData.getPlayerMagicData(player).getMana();
+            return MagicData.get(player).getMana();
         }
 
         private static void spendMana(ServerPlayer player, int amount) {
-            MagicData magicData = MagicData.getPlayerMagicData(player);
-            magicData.setMana(Math.max(0, magicData.getMana() - amount));
-            PacketDistributor.sendToPlayer(player, new SyncManaPacket(magicData));
+            MagicData.get(player).addMana(-amount, ManaChangeSource.OTHER);
+            SyncManaPacket.syncFor(player);
         }
     }
 }

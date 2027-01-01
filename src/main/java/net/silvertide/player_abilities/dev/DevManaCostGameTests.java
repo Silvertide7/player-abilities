@@ -3,12 +3,14 @@ package net.silvertide.player_abilities.dev;
 import com.google.gson.JsonParser;
 import com.mojang.authlib.GameProfile;
 import com.mojang.serialization.JsonOps;
-import io.redspace.ironsspellbooks.api.magic.MagicData;
+import io.redspace.ironsspellbooks.data.MagicData;
+import io.redspace.ironsspellbooks.events.ChangeManaEvent;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.level.GameType;
+import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.common.util.FakePlayerFactory;
 import net.neoforged.neoforge.gametest.GameTestHolder;
 import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
@@ -21,6 +23,7 @@ import net.silvertide.player_abilities.config.AbilityConfig;
 import net.silvertide.player_abilities.data.AbilityAttachments;
 
 import java.util.UUID;
+import java.util.function.Consumer;
 
 @GameTestHolder(PlayerAbilities.MOD_ID)
 @PrefixGameTestTemplate(false)
@@ -55,12 +58,12 @@ public final class DevManaCostGameTests {
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, soulMend());
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, soulBurst());
         AbilityAPI.setResourceValue(player, devAbility("soul_shards"), soulShards);
-        MagicData.getPlayerMagicData(player).setMana(mana);
+        MagicData.get(player).setMana(mana);
         return player;
     }
 
     private static float mana(ServerPlayer player) {
-        return MagicData.getPlayerMagicData(player).getMana();
+        return MagicData.get(player).getMana();
     }
 
     private static int soulShards(ServerPlayer player) {
@@ -93,6 +96,24 @@ public final class DevManaCostGameTests {
         ServerPlayer player = soulCaster(helper, FULL_MANA, 0);
         helper.assertTrue(AbilityAPI.use(player, soulMend()), "cast was refused with enough mana");
         helper.assertTrue(mana(player) == FULL_MANA - SoulMendAbility.MANA_COST, "mana after the cast was " + mana(player));
+        helper.succeed();
+    }
+
+    @GameTest(templateNamespace = DevAbilities.DEV_NAMESPACE, template = EMPTY_TEMPLATE)
+    public static void manaStopsAtZeroWhenAnotherModRaisesTheAmountSpent(GameTestHelper helper) {
+        ServerPlayer player = soulCaster(helper, FULL_MANA, 0);
+        Consumer<ChangeManaEvent> spendMoreThanThePlayerHas = event -> {
+            if (event.getEntity() == player) {
+                event.setAmount(-FULL_MANA - 1);
+            }
+        };
+        NeoForge.EVENT_BUS.addListener(ChangeManaEvent.class, spendMoreThanThePlayerHas);
+        try {
+            helper.assertTrue(AbilityAPI.use(player, soulMend()), "cast was refused with enough mana");
+        } finally {
+            NeoForge.EVENT_BUS.unregister(spendMoreThanThePlayerHas);
+        }
+        helper.assertTrue(mana(player) == 0, "mana after overspending was " + mana(player));
         helper.succeed();
     }
 
@@ -149,7 +170,7 @@ public final class DevManaCostGameTests {
         float manaLeftAfterOtherSpending = SoulBurstAbility.MANA_COST - 1;
         ServerPlayer player = soulCaster(helper, FULL_MANA, SoulBurstAbility.SOUL_SHARDS_COST);
         helper.assertTrue(AbilityAPI.use(player, soulBurst()), "cast was refused with both costs met");
-        MagicData.getPlayerMagicData(player).setMana(manaLeftAfterOtherSpending);
+        MagicData.get(player).setMana(manaLeftAfterOtherSpending);
         tickThroughSoulBurstCharge(player);
         helper.assertTrue(hasStoppedUsing(player), "charge did not end");
         helper.assertTrue(AbilityAPI.getCooldown(player, soulBurst()).isEmpty(), "charge completed without enough mana");
@@ -166,7 +187,7 @@ public final class DevManaCostGameTests {
         AbilityAPI.grant(player, TEST_GRANT_SOURCE, soulEcho);
         helper.assertTrue(!AbilityAPI.trigger(player, soulEcho), "trigger fired without enough mana");
         helper.assertTrue(mana(player) == tooLittleMana, "a trigger that did not fire changed mana to " + mana(player));
-        MagicData.getPlayerMagicData(player).setMana(FULL_MANA);
+        MagicData.get(player).setMana(FULL_MANA);
         helper.assertTrue(AbilityAPI.trigger(player, soulEcho), "trigger did not fire with enough mana");
         helper.assertTrue(mana(player) == FULL_MANA - SOUL_ECHO_MANA_COST_IN_DATAPACK, "mana after the trigger was " + mana(player));
         helper.succeed();
